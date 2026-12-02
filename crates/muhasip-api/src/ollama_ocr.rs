@@ -112,8 +112,10 @@ pub struct ExtractedReceiptJson {
 pub fn parse_ollama_json_payload(raw: &str) -> Result<ExtractedReceiptJson, String> {
     let trimmed = raw.trim();
     let cleaned = strip_markdown_fences(trimmed);
-    serde_json::from_str::<ExtractedReceiptJson>(cleaned)
-        .map_err(|e| format!("failed to parse Ollama receipt JSON: {e}"))
+    serde_json::from_str::<ExtractedReceiptJson>(cleaned).map_err(|e| {
+        let preview: String = cleaned.chars().take(300).collect();
+        format!("failed to parse Ollama receipt JSON: {e} (raw preview: {preview:?})")
+    })
 }
 
 fn strip_markdown_fences(input: &str) -> &str {
@@ -294,7 +296,12 @@ pub async fn call_ollama_extract(
         json!({
             "model": cfg.vision_model,
             "stream": false,
+            "think": false,
             "format": "json",
+            "options": {
+                "temperature": 0,
+                "num_predict": 1024
+            },
             "messages": [
                 { "role": "system", "content": TURKISH_ACCOUNTING_SYSTEM_PROMPT },
                 { "role": "user", "content": user_prompt, "images": [encoded_image] }
@@ -310,7 +317,12 @@ pub async fn call_ollama_extract(
         json!({
             "model": cfg.text_model,
             "stream": false,
+            "think": false,
             "format": "json",
+            "options": {
+                "temperature": 0,
+                "num_predict": 1024
+            },
             "messages": [
                 { "role": "system", "content": TURKISH_ACCOUNTING_SYSTEM_PROMPT },
                 { "role": "user", "content": user_prompt }
