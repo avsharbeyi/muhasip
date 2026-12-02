@@ -10,7 +10,7 @@ use axum::extract::{Request, State};
 use axum::http::Method;
 use axum::middleware::{self, Next};
 use axum::response::Response;
-use axum::routing::{get, post};
+use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
 use muhasip_billing::{PlanLimits, TenantUsage};
 use serde::{Deserialize, Serialize};
@@ -159,12 +159,22 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/api/v1/companies", get(companies::list_companies))
         .route(
+            "/api/v1/companies/{company_id}",
+            patch(companies::update_company).delete(companies::delete_company),
+        )
+        .route(
             "/api/v1/companies/{company_id}/accounts/import-luca",
             post(companies::import_luca_accounts),
         )
         .route(
             "/api/v1/companies/{company_id}/accounts",
-            get(companies::list_company_accounts),
+            get(companies::list_company_accounts)
+                .post(companies::upsert_company_account)
+                .delete(companies::clear_company_accounts),
+        )
+        .route(
+            "/api/v1/companies/{company_id}/accounts/{account_code}",
+            delete(companies::delete_company_account),
         )
         .route(
             "/api/v1/companies/{company_id}/documents/upload",
@@ -173,6 +183,10 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/companies/{company_id}/vouchers",
             get(vouchers::list_vouchers),
+        )
+        .route(
+            "/api/v1/companies/{company_id}/vouchers/{voucher_id}",
+            delete(vouchers::delete_draft_voucher),
         )
         .route(
             "/api/v1/companies/{company_id}/single-entry",

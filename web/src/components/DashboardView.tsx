@@ -13,6 +13,7 @@ import {
   LogOut,
   Plus,
   RefreshCw,
+  Settings2,
   ShieldCheck,
   Sparkles,
   TrendingUp,
@@ -85,7 +86,7 @@ export default function DashboardView({
 
   const [modalState, setModalState] = useState<{
     open: boolean;
-    tab: "vergi" | "luca";
+    tab: "vergi" | "edit" | "luca";
     target: CompanyRecord | null;
   }>({ open: false, tab: "vergi", target: null });
 
@@ -315,29 +316,49 @@ export default function DashboardView({
               {companies.map((c) => {
                 const isSelected = c.id === selectedCompanyId;
                 return (
-                  <button
+                  <div
                     key={c.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedCompanyId(c.id);
-                      if (activeView === "audit") {
-                        setActiveView("vouchers");
-                      }
-                    }}
-                    className={`w-full text-left rounded-xl px-3 py-2.5 transition-colors border ${
+                    className={`group flex items-center gap-1 rounded-xl border transition-colors ${
                       isSelected
                         ? "bg-white/12 border-teal-400/50 text-white"
                         : "bg-transparent border-transparent text-slate-300 hover:bg-white/5 hover:text-white"
                     }`}
                   >
-                    <div className="text-xs font-semibold truncate">
-                      {c.title}
-                    </div>
-                    <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400 font-mono">
-                      <span>{c.profile.vkn ?? c.profile.tckn}</span>
-                      <span>{c.profile.primary_nace}</span>
-                    </div>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCompanyId(c.id);
+                        if (activeView === "audit") {
+                          setActiveView("vouchers");
+                        }
+                      }}
+                      className="flex-1 min-w-0 text-left px-3 py-2.5"
+                    >
+                      <div className="text-xs font-semibold truncate">
+                        {c.title}
+                      </div>
+                      <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400 font-mono">
+                        <span>{c.profile.vkn ?? c.profile.tckn}</span>
+                        <span>{c.profile.primary_nace}</span>
+                      </div>
+                    </button>
+                    {session.role !== "ClientReadOnly" && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setModalState({
+                            open: true,
+                            tab: "edit",
+                            target: c,
+                          })
+                        }
+                        title="Mükellef Bilgilerini Düzenle"
+                        className="mr-1.5 rounded-lg p-1.5 text-slate-400 hover:text-teal-200 hover:bg-white/10 transition-colors shrink-0"
+                      >
+                        <Settings2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
                 );
               })}
             </div>
@@ -652,6 +673,13 @@ export default function DashboardView({
                   target: selectedCompany,
                 })
               }
+              onOpenEditModal={() =>
+                setModalState({
+                  open: true,
+                  tab: "edit",
+                  target: selectedCompany,
+                })
+              }
               onDataChanged={refreshAll}
             />
           ) : (
@@ -701,12 +729,31 @@ export default function DashboardView({
           token={session.token}
           initialTab={modalState.tab}
           targetCompany={modalState.target}
+          accounts={
+            modalState.target?.id === selectedCompanyId ? accounts : []
+          }
           onClose={() =>
             setModalState({ open: false, tab: "vergi", target: null })
           }
           onCompanyCreated={(company) => {
             setCompanies((prev) => [...prev, company]);
             setSelectedCompanyId(company.id);
+            void loadWorkspace();
+          }}
+          onCompanyUpdated={(updated) => {
+            setCompanies((prev) =>
+              prev.map((c) => (c.id === updated.id ? updated : c))
+            );
+            void loadWorkspace();
+          }}
+          onCompanyDeleted={(deletedId) => {
+            setCompanies((prev) => {
+              const remaining = prev.filter((c) => c.id !== deletedId);
+              if (selectedCompanyId === deletedId) {
+                setSelectedCompanyId(remaining[0]?.id ?? null);
+              }
+              return remaining;
+            });
             void loadWorkspace();
           }}
           onLucaImported={async (companyId) => {

@@ -638,6 +638,105 @@ export async function listVouchers(
   return (await res.json()) as JournalEntry[];
 }
 
+export interface UpdateCompanyPayload {
+  title?: string;
+  tax_office?: string;
+  tax_year?: number;
+  primary_nace?: string;
+  book_type?: BookType;
+  entity_type?: EntityType;
+  fleet_type?: FleetType;
+  is_edefter_subject?: boolean;
+  is_passenger_car_cap_exempt?: boolean;
+  kkeg_policy?: KkegExpensePolicy;
+}
+
+export async function updateCompany(
+  token: string,
+  companyId: string,
+  payload: UpdateCompanyPayload
+): Promise<CompanyRecord> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/companies/${companyId}`, {
+    method: "PATCH",
+    headers: authHeaders(token, { "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as CompanyRecord;
+}
+
+export async function deleteCompany(
+  token: string,
+  companyId: string
+): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/companies/${companyId}`, {
+    method: "DELETE",
+    headers: authHeaders(token),
+  });
+  if (!res.ok) throw await parseErrorResponse(res);
+}
+
+export async function upsertCompanyAccount(
+  token: string,
+  companyId: string,
+  payload: { account_code: string; name: string; counterparty_vkn?: string }
+): Promise<CompanyAccount> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/companies/${companyId}/accounts`,
+    {
+      method: "POST",
+      headers: authHeaders(token, { "Content-Type": "application/json" }),
+      body: JSON.stringify(payload),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as CompanyAccount;
+}
+
+export async function deleteCompanyAccount(
+  token: string,
+  companyId: string,
+  accountCode: string
+): Promise<void> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/companies/${companyId}/accounts/${encodeURIComponent(accountCode)}`,
+    {
+      method: "DELETE",
+      headers: authHeaders(token),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+}
+
+export async function clearCompanyAccounts(
+  token: string,
+  companyId: string
+): Promise<void> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/companies/${companyId}/accounts`,
+    {
+      method: "DELETE",
+      headers: authHeaders(token),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+}
+
+export async function deleteDraftVoucher(
+  token: string,
+  companyId: string,
+  voucherId: string
+): Promise<void> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/companies/${companyId}/vouchers/${voucherId}`,
+    {
+      method: "DELETE",
+      headers: authHeaders(token),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+}
+
 export async function approveVoucher(
   token: string,
   companyId: string,

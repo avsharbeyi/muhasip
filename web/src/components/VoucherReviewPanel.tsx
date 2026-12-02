@@ -11,8 +11,11 @@ import {
   FileCode2,
   FileSpreadsheet,
   FileUp,
+  Loader2,
   RotateCcw,
+  Settings2,
   Sparkles,
+  Trash2,
   UploadCloud,
 } from "lucide-react";
 import {
@@ -24,6 +27,7 @@ import {
   CompanyAccount,
   CompanyRecord,
   defterBeyanCategoryLabelTr,
+  deleteDraftVoucher,
   exportGibBdpXml,
   exportLuca,
   exportLucaIsletmeCsv,
@@ -49,6 +53,7 @@ interface VoucherReviewPanelProps {
   singleEntry: SingleEntryResponse | null;
   loading: boolean;
   onOpenLucaModal: () => void;
+  onOpenEditModal: () => void;
   onDataChanged: () => Promise<void>;
 }
 
@@ -63,6 +68,7 @@ export default function VoucherReviewPanel({
   singleEntry,
   loading,
   onOpenLucaModal,
+  onOpenEditModal,
   onDataChanged,
 }: VoucherReviewPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -247,6 +253,25 @@ export default function VoucherReviewPanel({
     }
   }
 
+  async function handleDeleteDraft(voucherId: string) {
+    setError(null);
+    setPreFlightIssues([]);
+    setExportNotice(null);
+    setBusyAction(`delete:${voucherId}`);
+    try {
+      await deleteDraftVoucher(token, company.id, voucherId);
+      await onDataChanged();
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : "Taslak fiş silinemedi."
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   async function handleExport(format: "xlsx" | "csv") {
     setError(null);
     setPreFlightIssues([]);
@@ -399,15 +424,26 @@ export default function VoucherReviewPanel({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {canUpload && (
+              <button
+                type="button"
+                onClick={onOpenEditModal}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3 py-2 text-xs font-semibold text-[#0F1E36] transition-colors"
+              >
+                <Settings2 className="h-4 w-4 text-slate-500" />
+                Mükellef Ayarları
+              </button>
+            )}
+
             {!isSingleEntryBook ? (
               <>
                 <button
                   type="button"
                   onClick={onOpenLucaModal}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3.5 py-2 text-xs font-semibold text-[#0F1E36] transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3 py-2 text-xs font-semibold text-[#0F1E36] transition-colors"
                 >
                   <FileSpreadsheet className="h-4 w-4 text-[#0D9488]" />
-                  Luca Hesap Planı ({accounts.length})
+                  Hesap Planı ({accounts.length})
                 </button>
 
                 <button
@@ -538,6 +574,18 @@ export default function VoucherReviewPanel({
             </button>
           </div>
         </div>
+
+        {/* Live OCR Processing Banner */}
+        {pendingOcrTargetCount !== null && (
+          <div className="mt-4 rounded-xl bg-indigo-50 border border-indigo-200 px-4 py-3 text-xs text-indigo-900 flex items-center gap-2.5">
+            <Loader2 className="h-4 w-4 text-indigo-600 animate-spin shrink-0" />
+            <span>
+              <strong>Ollama Vision OCR işleniyor...</strong> Fiş okunup TDHP
+              taslak yevmiye kaydına dönüştürüldüğünde ekran otomatik
+              güncellenecek.
+            </span>
+          </div>
+        )}
 
         {/* Feedback Banners */}
         {uploadResult && (
@@ -730,17 +778,33 @@ export default function VoucherReviewPanel({
 
                   <div className="flex items-center gap-2">
                     {voucher.approval_status === "Draft" && (
-                      <button
-                        type="button"
-                        disabled={!canApprove || busyAction !== null}
-                        onClick={() => handleApprove(voucher.id)}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-50 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors"
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                        {busyAction === `approve:${voucher.id}`
-                          ? "Onaylanıyor..."
-                          : "Onayla"}
-                      </button>
+                      <>
+                        {canUpload && (
+                          <button
+                            type="button"
+                            disabled={busyAction !== null}
+                            onClick={() => handleDeleteDraft(voucher.id)}
+                            title="Taslak fişi sil"
+                            className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-white hover:bg-rose-50 disabled:opacity-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 transition-colors"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            {busyAction === `delete:${voucher.id}`
+                              ? "Siliniyor..."
+                              : "Sil"}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={!canApprove || busyAction !== null}
+                          onClick={() => handleApprove(voucher.id)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-50 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          {busyAction === `approve:${voucher.id}`
+                            ? "Onaylanıyor..."
+                            : "Onayla"}
+                        </button>
+                      </>
                     )}
 
                     {(voucher.approval_status === "Approved" ||

@@ -4,7 +4,8 @@ use axum::http::StatusCode;
 use axum::Json;
 use muhasip_billing::{QuotaDecision, QuotaEnforcer};
 use muhasip_domain::{
-    BookType, CompanyAccount, CompanyProfile, EntityType, FleetType, KkegExpensePolicy, Tckn, Vkn,
+    AccountSource, BookType, CompanyAccount, CompanyProfile, EntityType, FleetType,
+    KkegExpensePolicy, Tckn, Vkn,
 };
 use muhasip_parsers::{parse_luca_account_plan_csv, parse_vergi_levhasi_text};
 use serde::{Deserialize, Serialize};
@@ -206,4 +207,246 @@ pub async fn list_company_accounts(
         .unwrap_or_default();
 
     Ok(Json(accounts))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateCompanyRequest {
+    pub title: Option<String>,
+    pub tax_office: Option<String>,
+    pub tax_year: Option<u16>,
+    pub primary_nace: Option<String>,
+    pub book_type: Option<BookType>,
+    pub entity_type: Option<EntityType>,
+    pub fleet_type: Option<FleetType>,
+    pub is_edefter_subject: Option<bool>,
+    pub is_passenger_car_cap_exempt: Option<bool>,
+    pub kkeg_policy: Option<KkegExpensePolicy>,
+}
+
+/// `PATCH /api/v1/companies/{company_id}`
+pub async fn update_company(
+    auth: AuthContext,
+    State(state): State<AppState>,
+    Path(company_id): Path<Uuid>,
+    Json(req): Json<UpdateCompanyRequest>,
+) -> Result<Json<CompanyRecord>, ApiError> {
+    if !auth.role.can_mutate_companies() {
+        return Err(ApiError::Forbidden(
+            "role is not permitted to update companies".to_string(),
+        ));
+    }
+
+    let mut store = state.store.write().expect("tenant store lock poisoned");
+    let company = store
+        .companies
+        .get_mut(&company_id)
+        .filter(|c| c.tenant_id == auth.tenant_id)
+        .ok_or_else(|| ApiError::NotFound(format!("company {company_id} not found")))?;
+
+    if let Some(title) = req.title {
+        let trimmed = title.trim();
+        if trimmed.is_empty() {
+            return Err(ApiError::BadRequest("company title cannot be empty".to_string()));
+        }
+        company.title = trimmed.to_string();
+    }
+    if let Some(tax_office) = req.tax_office {
+        let trimmed = tax_office.trim();
+        if !trimmed.is_empty() {
+            company.tax_office = trimmed.to_string();
+        }
+    }
+    if let Some(tax_year) = req.tax_year {
+        company.tax_year = Some(tax_year);
+    }
+    if let Some(primary_nace) = req.primary_nace {
+        let trimmed = primary_nace.trim();
+        if !trimmed.is_empty() {
+            company.profile.primary_nace = trimmed.to_string();
+        }
+    }
+    if let Some(book_type) = req.book_type {
+        company.profile.book_type = book_type;
+    }
+    if let Some(entity_type) = req.entity_type {
+        company.profile.entity_type = entity_type;
+    }
+    if let Some(fleet_type) = req.fleet_type {
+        company.profile.fleet_type = fleet_type;
+    }
+    if let Some(is_edefter) = req.is_edefter_subject {
+        company.profile.is_edefter_subject = is_edefter;
+    }
+    if let Some(is_exempt) = req.is_passenger_car_cap_exempt {
+        company.profile.is_passenger_car_cap_exempt = is_exempt;
+    }
+    if let Some(kkeg_policy) = req.kkeg_policy {
+        company.profile.kkeg_policy = kkeg_policy;
+    }
+
+    let updated = company.clone();
+    store.append_audit_log(auth.tenant_id, auth.user_id, "company.updated", company_id);
+    Ok(Json(updated))
+}
+
+/// `DELETE /api/v1/companies/{company_id}`
+pub async fn delete_company(
+    auth: AuthContext,
+    State(state): State<AppState>,
+    Path(company_id): Path<Uuid>,
+) -> Result<StatusCode, ApiError> {
+    if !auth.role.can_mutate_companies() {
+        return Err(ApiError::Forbidden(
+            "role is not permitted to delete companies".to_string(),
+        ));
+    }
+
+    let mut store = state.store.write().expect("tenant store lock poisoned");
+    let belongs = store
+        .companies
+        .get(&company_id)
+        .is_some_and(|c| c.tenant_id == auth.tenant_id);
+    if !belongs {
+        return Err(ApiError::NotFound(format!("company {company_id} not found")));
+    }
+
+    store.companies.remove(&company_id);
+    let key = (auth.tenant_id, company_id);
+    store.accounts.remove(&key);
+    store.vouchers.remove(&key);
+    store.single_entry_records.remove(&company_id);
+    store.documents.remove(&key);
+    store.memory_stores.remove(&key);
+    store.vault_entries.remove(&key);
+
+    if let Some(tenant) = store.tenants.get_mut(&auth.tenant_id) {
+        tenant.usage.active_companies = tenant.usage.active_companies.saturating_sub(1);
+    }
+    store.append_audit_log(auth.tenant_id, auth.user_id, "company.deleted", company_id);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpsertCompanyAccountRequest {
+    pub account_code: String,
+    pub name: String,
+    pub counterparty_vkn: Option<String>,
+}
+
+/// `POST /api/v1/companies/{company_id}/accounts`
+pub async fn upsert_company_account(
+    auth: AuthContext,
+    State(state): State<AppState>,
+    Path(company_id): Path<Uuid>,
+    Json(req): Json<UpsertCompanyAccountRequest>,
+) -> Result<(StatusCode, Json<CompanyAccount>), ApiError> {
+    if !auth.role.can_mutate_companies() {
+        return Err(ApiError::Forbidden(
+            "role is not permitted to modify accounts".to_string(),
+        ));
+    }
+
+    let code = req.account_code.trim().to_string();
+    let name = req.name.trim().to_string();
+    if code.len() < 3 || !code.chars().take(3).all(|c| c.is_ascii_digit()) {
+        return Err(ApiError::BadRequest(
+            "account_code must start with a 3-digit TDHP root code (e.g. 770.01)".to_string(),
+        ));
+    }
+    if name.is_empty() {
+        return Err(ApiError::BadRequest("account name cannot be empty".to_string()));
+    }
+
+    let root_code = code[..3].to_string();
+    let account = CompanyAccount {
+        root_code,
+        account_code: code.clone(),
+        name,
+        counterparty_vkn: req
+            .counterparty_vkn
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty()),
+        source: AccountSource::LucaImport,
+    };
+
+    let mut store = state.store.write().expect("tenant store lock poisoned");
+    let belongs = store
+        .companies
+        .get(&company_id)
+        .is_some_and(|c| c.tenant_id == auth.tenant_id);
+    if !belongs {
+        return Err(ApiError::NotFound(format!("company {company_id} not found")));
+    }
+
+    let list = store.accounts.entry((auth.tenant_id, company_id)).or_default();
+    if let Some(existing) = list.iter_mut().find(|a| a.account_code == code) {
+        *existing = account.clone();
+    } else {
+        list.push(account.clone());
+        list.sort_by(|a, b| a.account_code.cmp(&b.account_code));
+    }
+
+    Ok((StatusCode::CREATED, Json(account)))
+}
+
+/// `DELETE /api/v1/companies/{company_id}/accounts`
+pub async fn clear_company_accounts(
+    auth: AuthContext,
+    State(state): State<AppState>,
+    Path(company_id): Path<Uuid>,
+) -> Result<StatusCode, ApiError> {
+    if !auth.role.can_mutate_companies() {
+        return Err(ApiError::Forbidden(
+            "role is not permitted to clear accounts".to_string(),
+        ));
+    }
+
+    let mut store = state.store.write().expect("tenant store lock poisoned");
+    let belongs = store
+        .companies
+        .get(&company_id)
+        .is_some_and(|c| c.tenant_id == auth.tenant_id);
+    if !belongs {
+        return Err(ApiError::NotFound(format!("company {company_id} not found")));
+    }
+
+    store.accounts.remove(&(auth.tenant_id, company_id));
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `DELETE /api/v1/companies/{company_id}/accounts/{account_code}`
+pub async fn delete_company_account(
+    auth: AuthContext,
+    State(state): State<AppState>,
+    Path((company_id, account_code)): Path<(Uuid, String)>,
+) -> Result<StatusCode, ApiError> {
+    if !auth.role.can_mutate_companies() {
+        return Err(ApiError::Forbidden(
+            "role is not permitted to delete accounts".to_string(),
+        ));
+    }
+
+    let mut store = state.store.write().expect("tenant store lock poisoned");
+    let belongs = store
+        .companies
+        .get(&company_id)
+        .is_some_and(|c| c.tenant_id == auth.tenant_id);
+    if !belongs {
+        return Err(ApiError::NotFound(format!("company {company_id} not found")));
+    }
+
+    let list = store
+        .accounts
+        .get_mut(&(auth.tenant_id, company_id))
+        .ok_or_else(|| ApiError::NotFound(format!("account {account_code} not found")))?;
+
+    let before = list.len();
+    list.retain(|a| a.account_code != account_code);
+    if list.len() == before {
+        return Err(ApiError::NotFound(format!(
+            "account {account_code} not found"
+        )));
+    }
+
+    Ok(StatusCode::NO_CONTENT)
 }

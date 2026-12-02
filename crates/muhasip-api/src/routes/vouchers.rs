@@ -179,6 +179,44 @@ pub async fn register_memory_rule(
     Ok((StatusCode::CREATED, Json(rule)))
 }
 
+/// `DELETE /api/v1/companies/{company_id}/vouchers/{voucher_id}`
+///
+/// Only `Draft` vouchers may be deleted; `Approved` or `Exported` vouchers are protected.
+pub async fn delete_draft_voucher(
+    auth: AuthContext,
+    State(state): State<AppState>,
+    Path((company_id, voucher_id)): Path<(Uuid, Uuid)>,
+) -> Result<StatusCode, ApiError> {
+    if !auth.role.can_mutate_companies() {
+        return Err(ApiError::Forbidden(
+            "role is not permitted to delete vouchers".to_string(),
+        ));
+    }
+
+    let mut store = state.store.write().expect("tenant store lock poisoned");
+    ensure_company_in_tenant(&store, auth.tenant_id, company_id)?;
+
+    let vouchers = store
+        .vouchers
+        .get_mut(&(auth.tenant_id, company_id))
+        .ok_or_else(|| ApiError::NotFound(format!("voucher {voucher_id} not found")))?;
+
+    let pos = vouchers
+        .iter()
+        .position(|v| v.id == voucher_id)
+        .ok_or_else(|| ApiError::NotFound(format!("voucher {voucher_id} not found")))?;
+
+    if vouchers[pos].approval_status != ApprovalStatus::Draft {
+        return Err(ApiError::Conflict(
+            "only Draft vouchers may be deleted; reopen first".to_string(),
+        ));
+    }
+
+    vouchers.remove(pos);
+    store.append_audit_log(auth.tenant_id, auth.user_id, "voucher.deleted", voucher_id);
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// `GET /api/v1/audit-logs`
 pub async fn list_audit_logs(
     auth: AuthContext,
