@@ -103,7 +103,12 @@ export default function DashboardView({
         setAuditLogs(logs);
       }
     } catch (err) {
-      if (err instanceof ApiClientError && err.status === 401) {
+      if (
+        err instanceof ApiClientError &&
+        (err.status === 401 ||
+          (err.status === 404 &&
+            err.message.toLowerCase().includes("tenant not found")))
+      ) {
         onLogout();
         return;
       }

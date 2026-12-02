@@ -377,7 +377,8 @@ impl AppState {
             store: Arc::new(RwLock::new(TenantStore::default())),
         };
 
-        let demo_tenant_id = state.register_tenant("Demo SMMM Ofisi", PlanTier::Ofis30);
+        let demo_tenant_id = Uuid::from_u128(0x00000000_0000_4000_8000_000000000001);
+        state.register_tenant_with_id(demo_tenant_id, "Demo SMMM Ofisi", PlanTier::Ofis30);
         state.register_user(
             demo_tenant_id,
             "smmm@ofis.com.tr",
@@ -391,6 +392,17 @@ impl AppState {
     /// Registers a new tenant office and returns its generated UUID.
     pub fn register_tenant(&self, name: impl Into<String>, plan_tier: PlanTier) -> Uuid {
         let id = Uuid::new_v4();
+        self.register_tenant_with_id(id, name, plan_tier);
+        id
+    }
+
+    /// Registers a tenant office with a caller-supplied UUID (used for deterministic demo seeding).
+    pub fn register_tenant_with_id(
+        &self,
+        id: Uuid,
+        name: impl Into<String>,
+        plan_tier: PlanTier,
+    ) {
         let record = TenantRecord {
             id,
             name: name.into(),
@@ -399,7 +411,6 @@ impl AppState {
         };
         let mut store = self.store.write().expect("tenant store lock poisoned");
         store.tenants.insert(id, record);
-        id
     }
 
     /// Registers a user under `tenant_id` and updates the tenant's active user count.
