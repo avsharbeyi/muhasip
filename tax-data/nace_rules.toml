@@ -1,0 +1,141 @@
+# Turkish NACE Rev.2 Sector Accounting Classification Matrix
+# Rules are matched by longest matching `nace_prefix` first (empty string "" = general fallback),
+# then by declaration order within the same prefix specificity.
+
+# ---------------------------------------------------------------------------
+# 62.01 — Computer Programming / Software (Bilgisayar Programlama Faaliyetleri)
+# ---------------------------------------------------------------------------
+
+[[rules]]
+nace_prefix = "62.01"
+direction = "Purchase"
+item_keywords = ["akaryakıt", "akaryakit", "benzin", "motorin", "lpg", "otogaz"]
+target_account = "770"
+default_expense_policy = "PassengerCar7030"
+
+[[rules]]
+nace_prefix = "62.01"
+direction = "Purchase"
+item_keywords = ["yazılım", "yazilim", "lisans", "bulut", "sunucu", "hosting"]
+target_account = "770"
+default_expense_policy = "FullDeductible"
+
+[[rules]]
+nace_prefix = "62.01"
+direction = "Purchase"
+item_keywords = ["danışmanlık", "danismanlik", "hizmet", "müşavirlik", "musavirlik"]
+target_account = "770"
+default_expense_policy = "FullDeductible"
+
+[[rules]]
+nace_prefix = "62.01"
+direction = "Purchase"
+item_keywords = ["kırtasiye", "kirtasiye", "ofis", "toner", "kağıt", "kagit"]
+target_account = "770"
+default_expense_policy = "FullDeductible"
+
+[[rules]]
+nace_prefix = "62.01"
+direction = "Purchase"
+item_keywords = ["araç kiralama", "arac kiralama", "oto kiralama", "filo kiralama"]
+target_account = "770"
+default_expense_policy = "PassengerCarRentCap"
+
+[[rules]]
+nace_prefix = "62.01"
+direction = "Purchase"
+item_keywords = ["kira"]
+target_account = "770"
+default_expense_policy = "FullDeductible"
+
+[[rules]]
+nace_prefix = "62.01"
+direction = "Sale"
+item_keywords = ["yazılım", "yazilim", "lisans", "danışmanlık", "danismanlik", "hizmet"]
+target_account = "600"
+default_expense_policy = "FullDeductible"
+
+# ---------------------------------------------------------------------------
+# 49.41 — Road Freight Transport (Karayolu ile Yük Taşımacılığı)
+# ---------------------------------------------------------------------------
+
+[[rules]]
+nace_prefix = "49.41"
+direction = "Purchase"
+item_keywords = ["akaryakıt", "akaryakit", "benzin", "motorin", "mazot", "lpg"]
+target_account = "740"
+default_expense_policy = "FullDeductible"
+
+[[rules]]
+nace_prefix = "49.41"
+direction = "Purchase"
+item_keywords = ["bakım", "bakim", "onarım", "onarim", "lastik", "yedek parça", "yedek parca"]
+target_account = "740"
+default_expense_policy = "FullDeductible"
+
+[[rules]]
+nace_prefix = "49.41"
+direction = "Purchase"
+item_keywords = ["hgs", "ogs", "otoyol", "köprü", "kopru"]
+target_account = "740"
+default_expense_policy = "FullDeductible"
+
+[[rules]]
+nace_prefix = "49.41"
+direction = "Sale"
+item_keywords = ["nakliye", "taşımacılık", "tasimacilik", "lojistik", "navlun"]
+target_account = "600"
+default_expense_policy = "FullDeductible"
+
+# ---------------------------------------------------------------------------
+# General / Retail Fallback (matches any NACE when no specific rule matches)
+# ---------------------------------------------------------------------------
+
+[[rules]]
+nace_prefix = ""
+direction = "Purchase"
+item_keywords = ["akaryakıt", "akaryakit", "benzin", "motorin", "lpg", "otogaz"]
+target_account = "770"
+default_expense_policy = "PassengerCar7030"
+
+[[rules]]
+nace_prefix = ""
+direction = "Purchase"
+item_keywords = ["araç kiralama", "arac kiralama", "oto kiralama", "filo kiralama"]
+target_account = "770"
+default_expense_policy = "PassengerCarRentCap"
+
+[[rules]]
+nace_prefix = ""
+direction = "Purchase"
+item_keywords = ["kira"]
+target_account = "770"
+default_expense_policy = "FullDeductible"
+
+[[rules]]
+nace_prefix = ""
+direction = "Purchase"
+item_keywords = ["danışmanlık", "danismanlik", "hizmet"]
+target_account = "770"
+default_expense_policy = "FullDeductible"
+
+[[rules]]
+nace_prefix = ""
+direction = "Purchase"
+item_keywords = ["kırtasiye", "kirtasiye", "ofis"]
+target_account = "770"
+default_expense_policy = "FullDeductible"
+
+[[rules]]
+nace_prefix = ""
+direction = "Purchase"
+item_keywords = ["yazılım", "yazilim", "lisans"]
+target_account = "770"
+default_expense_policy = "FullDeductible"
+
+[[rules]]
+nace_prefix = ""
+direction = "Sale"
+item_keywords = ["mal satışı", "mal satisi", "ürün", "urun", "hizmet", "satış", "satis"]
+target_account = "600"
+default_expense_policy = "FullDeductible"

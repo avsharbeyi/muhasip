@@ -126,14 +126,16 @@ pub struct TaxParamRegistry {
 }
 
 impl TaxParamRegistry {
-    /// Loads and validates all `.toml` tax parameter snapshots from `path`.
+    /// Loads and validates all `effective_*.toml` tax parameter snapshots from `path`.
     pub fn load_from_dir(path: &Path) -> Result<Self, TaxParamError> {
         let mut toml_paths = Vec::new();
         for entry in fs::read_dir(path)? {
             let entry = entry?;
             let entry_path = entry.path();
+            let file_name = entry_path.file_name().and_then(|n| n.to_str());
             if entry_path.is_file()
                 && entry_path.extension().and_then(|ext| ext.to_str()) == Some("toml")
+                && file_name.is_some_and(|n| n.starts_with("effective_"))
             {
                 toml_paths.push(entry_path);
             }
