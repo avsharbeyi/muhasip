@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -76,6 +76,27 @@ export default function VoucherReviewPanel({
   const [uploadResult, setUploadResult] =
     useState<UploadDocumentResponse | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [pendingOcrTargetCount, setPendingOcrTargetCount] = useState<
+    number | null
+  >(null);
+
+  useEffect(() => {
+    if (pendingOcrTargetCount === null) return;
+    if (vouchers.length >= pendingOcrTargetCount) {
+      setPendingOcrTargetCount(null);
+      return;
+    }
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      attempts += 1;
+      void onDataChanged();
+      if (attempts >= 25) {
+        window.clearInterval(timer);
+        setPendingOcrTargetCount(null);
+      }
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [pendingOcrTargetCount, vouchers.length, onDataChanged]);
 
   const canApprove = canApproveOrExport(role);
   const canUpload = role !== "ClientReadOnly";
@@ -132,6 +153,11 @@ export default function VoucherReviewPanel({
         isSerbestMeslek && paymentDate ? paymentDate : undefined
       );
       setUploadResult(res);
+      if (res.jobs_queued > 0) {
+        setPendingOcrTargetCount((prev) =>
+          Math.max(prev ?? vouchers.length, vouchers.length) + res.jobs_queued
+        );
+      }
       await onDataChanged();
     } catch (err) {
       setError(
@@ -168,6 +194,11 @@ export default function VoucherReviewPanel({
         isSerbestMeslek && paymentDate ? paymentDate : undefined
       );
       setUploadResult(res);
+      if (res.jobs_queued > 0) {
+        setPendingOcrTargetCount((prev) =>
+          Math.max(prev ?? vouchers.length, vouchers.length) + res.jobs_queued
+        );
+      }
       await onDataChanged();
     } catch (err) {
       setError(
