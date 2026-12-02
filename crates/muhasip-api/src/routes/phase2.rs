@@ -112,14 +112,15 @@ pub async fn create_vault_entry(
         ));
     }
 
-    let encrypted_secret = encrypt_secret(&req.secret)
+    let entry_id = Uuid::new_v4();
+    let encrypted_secret = encrypt_secret(&req.secret, auth.tenant_id, company_id, entry_id)
         .map_err(|e| ApiError::Internal(format!("vault encryption error: {e}")))?;
 
     let mut store = state.store.write().expect("tenant store lock poisoned");
     ensure_company_in_tenant(&store, auth.tenant_id, company_id)?;
 
     let entry = VaultEntryRecord {
-        id: Uuid::new_v4(),
+        id: entry_id,
         tenant_id: auth.tenant_id,
         company_id,
         label: req.label.trim().to_string(),
@@ -131,7 +132,6 @@ pub async fn create_vault_entry(
     };
 
     let view = build_vault_view(&entry, Utc::now().date_naive());
-    let entry_id = entry.id;
     store
         .vault_entries
         .entry((auth.tenant_id, company_id))
@@ -181,7 +181,7 @@ pub async fn reveal_vault_entry(
         .map(|e| e.encrypted_secret.clone())
         .ok_or_else(|| ApiError::NotFound(format!("vault entry {entry_id} not found")))?;
 
-    let secret = decrypt_secret(&encrypted)
+    let secret = decrypt_secret(&encrypted, auth.tenant_id, company_id, entry_id)
         .map_err(|e| ApiError::Internal(format!("vault decryption error: {e}")))?;
 
     store.append_audit_log(auth.tenant_id, auth.user_id, "vault.revealed", entry_id);

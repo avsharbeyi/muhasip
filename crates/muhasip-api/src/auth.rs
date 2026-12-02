@@ -1,12 +1,15 @@
 use std::sync::Arc;
 
+use argon2::password_hash::{
+    rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
+};
+use argon2::Argon2;
 use axum::extract::FromRequestParts;
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
 use chrono::{Duration, Utc};
 use jsonwebtoken::{decode, encode, Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::state::{ApiError, AppState};
@@ -103,17 +106,23 @@ impl JwtService {
     }
 }
 
-/// Computes a salted SHA-256 password digest for the in-memory/dev user store.
+/// Computes an Argon2id PHC password hash with a cryptographically random per-user salt.
 pub fn hash_password(password: &str) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(b"muhasip-pw-v1:");
-    hasher.update(password.as_bytes());
-    hex::encode(hasher.finalize())
+    let salt = SaltString::generate(&mut OsRng);
+    Argon2::default()
+        .hash_password(password.as_bytes(), &salt)
+        .expect("Argon2id password hashing failed")
+        .to_string()
 }
 
-/// Verifies a plaintext password against a stored digest.
+/// Verifies a plaintext password against a stored Argon2id PHC hash.
 pub fn verify_password(password: &str, expected_hash: &str) -> bool {
-    hash_password(password) == expected_hash
+    let Ok(parsed_hash) = PasswordHash::new(expected_hash) else {
+        return false;
+    };
+    Argon2::default()
+        .verify_password(password.as_bytes(), &parsed_hash)
+        .is_ok()
 }
 
 impl FromRequestParts<AppState> for AuthContext {

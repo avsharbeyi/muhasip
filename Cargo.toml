@@ -34,3 +34,4 @@ rand = "0.8"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "tls-rustls", "uuid", "chrono", "rust_decimal", "json", "macros"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 hmac = "0.12"
+argon2 = "0.5"
