@@ -1,0 +1,26 @@
+# Turkish Tax Parameters effective from 2026-01-01
+effective_from = "2026-01-01"
+
+# Standard KDV (VAT) rates in Turkey
+vat_rates = ["0.01", "0.10", "0.20"]
+
+# GVK Art. 40/1, 40/5, 40/7 passenger car (binek oto) deduction / KKEG split
+passenger_car_deductible_ratio = "0.70"
+passenger_car_kkeg_ratio = "0.30"
+
+# 2026 passenger car monthly rent expense cap (TRY, excl. VAT)
+passenger_car_monthly_rent_cap_try = "49000"
+
+# 2026 passenger car OTV + KDV direct expense cap at acquisition (TRY)
+passenger_car_otv_kdv_expense_cap_try = "1200000"
+
+# 2026 passenger car depreciation base caps (TRY)
+passenger_car_depr_cap_excl_tax_try = "1380000"
+passenger_car_depr_cap_incl_tax_try = "2600000"
+
+# VUK Art. 313 fixed asset direct expense threshold (TRY)
+fixed_asset_direct_expense_limit_try = "12000"
+
+# GVK Art. 94 withholding (stopaj) rates
+rent_withholding_rate = "0.20"
+smm_withholding_rate = "0.20"
