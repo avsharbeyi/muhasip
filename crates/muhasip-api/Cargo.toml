@@ -30,6 +30,8 @@ tracing-subscriber.workspace = true
 aes-gcm.workspace = true
 rand.workspace = true
 sqlx.workspace = true
+reqwest.workspace = true
+hmac.workspace = true
 
 [dev-dependencies]
 tower.workspace = true

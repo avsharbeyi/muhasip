@@ -50,7 +50,7 @@ services:
   muhasip-api:
     build:
       context: .
-      dockerfile: crates/muhasip-api/Dockerfile
+      dockerfile: Dockerfile
     container_name: muhasip-api
     restart: unless-stopped
     depends_on:
@@ -72,6 +72,24 @@ services:
       RUST_LOG: ${RUST_LOG:-info,muhasip_api=debug}
     ports:
       - "${API_PORT:-8080}:8080"
+    networks:
+      - muhasip-internal
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8080}
+    container_name: muhasip-web
+    restart: unless-stopped
+    depends_on:
+      - muhasip-api
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8080}
+      INTERNAL_API_URL: http://muhasip-api:8080
+    ports:
+      - "${WEB_PORT:-3000}:3000"
     networks:
       - muhasip-internal
 

@@ -9,4 +9,7 @@ pub use auth::{AuthContext, JwtService, Role};
 pub use db::{DbError, PgLeasedJob, TenantDb};
 pub use routes::build_router;
 pub use state::{ApiError, AppState, CompanyRecord, TenantRecord, TenantStore, UserRecord};
-pub use storage::{InMemoryStorage, LocalFsStorage, ObjectStorage, StorageError, StoredObject};
+pub use storage::{
+    sign_sigv4_headers, InMemoryStorage, LocalFsStorage, ObjectStorage, S3MinioConfig,
+    S3MinioStorage, SigV4Headers, StorageError, StoredObject,
+};

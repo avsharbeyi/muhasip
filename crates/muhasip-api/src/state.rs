@@ -109,6 +109,25 @@ impl IntoResponse for ApiError {
     }
 }
 
+impl From<crate::storage::StorageError> for ApiError {
+    fn from(err: crate::storage::StorageError) -> Self {
+        match err {
+            crate::storage::StorageError::InvalidKey(key) => {
+                Self::BadRequest(format!("invalid storage object key: {key}"))
+            }
+            crate::storage::StorageError::NotFound(key) => {
+                Self::NotFound(format!("storage object not found: {key}"))
+            }
+            crate::storage::StorageError::Io(io_err) => {
+                Self::Internal(format!("storage I/O error: {io_err}"))
+            }
+            crate::storage::StorageError::Http(http_err) => {
+                Self::Internal(format!("storage HTTP error: {http_err}"))
+            }
+        }
+    }
+}
+
 /// Tenant accounting office record.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TenantRecord {

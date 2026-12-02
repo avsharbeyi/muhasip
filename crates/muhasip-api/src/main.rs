@@ -2,7 +2,9 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use muhasip_api::{build_router, AppState, LocalFsStorage, TenantDb};
+use muhasip_api::{
+    build_router, AppState, LocalFsStorage, ObjectStorage, S3MinioConfig, S3MinioStorage, TenantDb,
+};
 use tokio::net::TcpListener;
 
 #[tokio::main]
@@ -14,14 +16,32 @@ async fn main() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(8080);
 
-    let storage_root = std::env::var("MUHASIP_STORAGE_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("./data/storage"));
-
-    let storage = Arc::new(
-        LocalFsStorage::new(&storage_root)
-            .expect("failed to initialize local filesystem storage"),
-    );
+    let storage: Arc<dyn ObjectStorage> = match S3MinioConfig::from_env() {
+        Some(cfg) => {
+            tracing::info!(
+                "ObjectStorage: self-hosted MinIO S3 (endpoint={}, bucket={}, region={})",
+                cfg.endpoint,
+                cfg.bucket,
+                cfg.region
+            );
+            Arc::new(
+                S3MinioStorage::new(cfg).expect("failed to initialize self-hosted MinIO S3 storage"),
+            )
+        }
+        None => {
+            let storage_root = std::env::var("MUHASIP_STORAGE_DIR")
+                .map(PathBuf::from)
+                .unwrap_or_else(|_| PathBuf::from("data/blobs"));
+            tracing::info!(
+                "ObjectStorage: local filesystem at {}",
+                storage_root.display()
+            );
+            Arc::new(
+                LocalFsStorage::new(&storage_root)
+                    .expect("failed to initialize local filesystem storage"),
+            )
+        }
+    };
 
     let state = match std::env::var("DATABASE_URL")
         .ok()
