@@ -3,6 +3,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 use std::sync::RwLock;
+use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use hmac::{Hmac, Mac};
@@ -51,7 +52,7 @@ fn compute_sha256_hex(bytes: &[u8]) -> String {
 
 fn validate_and_normalize_key(key: &str) -> Result<PathBuf, StorageError> {
     let trimmed = key.trim();
-    if trimmed.is_empty() || trimmed.starts_with('/') || trimmed.starts_with('\\') {
+    if trimmed.is_empty() || trimmed.starts_with('/') || trimmed.contains('\\') {
         return Err(StorageError::InvalidKey(key.to_string()));
     }
 
@@ -363,6 +364,8 @@ impl S3MinioStorage {
         let endpoint_base = config.endpoint.trim().trim_end_matches('/').to_string();
         let host = extract_host_header(&endpoint_base)?;
         let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(30))
             .build()
             .map_err(|err| StorageError::Http(format!("failed to build HTTP client: {err}")))?;
 

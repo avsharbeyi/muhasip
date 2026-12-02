@@ -214,4 +214,9 @@ fn tenant_db_sql_queries_use_set_config_and_skip_locked() {
         "JOB_LEASE_SQL must use FOR UPDATE SKIP LOCKED, got: {}",
         TenantDb::JOB_LEASE_SQL
     );
+    assert!(
+        TenantDb::JOB_LEASE_SQL.contains("attempt_count < 5"),
+        "JOB_LEASE_SQL must bound attempt_count < 5 to prevent poison-pill loops, got: {}",
+        TenantDb::JOB_LEASE_SQL
+    );
 }

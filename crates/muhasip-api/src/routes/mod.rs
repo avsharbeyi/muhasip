@@ -42,7 +42,23 @@ pub struct BillingStatusResponse {
     pub usage: TenantUsage,
 }
 
-async fn health() -> Json<Value> {
+async fn health(State(state): State<AppState>) -> Json<Value> {
+    if let Some(db) = &state.db {
+        let db_status = match db.health_check().await {
+            Ok(()) => "ok",
+            Err(err) => {
+                tracing::warn!("PostgreSQL health check failed: {err}");
+                "error"
+            }
+        };
+        let overall = if db_status == "ok" { "ok" } else { "degraded" };
+        return Json(json!({
+            "status": overall,
+            "service": "muhasip-api",
+            "db": db_status
+        }));
+    }
+
     Json(json!({
         "status": "ok",
         "service": "muhasip-api"

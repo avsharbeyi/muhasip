@@ -65,8 +65,9 @@ impl TenantDb {
 WITH candidate AS (
     SELECT id
     FROM extraction_jobs
-    WHERE status = 'queued'
-       OR (status = 'leased' AND lease_expires_at < now())
+    WHERE (status = 'queued'
+       OR (status = 'leased' AND lease_expires_at < now()))
+      AND attempt_count < 5
     ORDER BY created_at ASC
     LIMIT 1
     FOR UPDATE SKIP LOCKED

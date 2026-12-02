@@ -287,6 +287,8 @@ fn docker_compose_and_env_example_are_100_percent_self_hosted() {
     for required in [
         "postgres:16-alpine",
         "minio/minio",
+        "minio/mc",
+        "minio-init:",
         "muhasip-api",
         "worker-ai",
         "profiles:",
@@ -294,6 +296,14 @@ fn docker_compose_and_env_example_are_100_percent_self_hosted() {
         "MUHASIP_APP_PASSWORD",
         "QUEUE_DISPATCHER_PASSWORD",
         "03-set-role-passwords.sh",
+        "VAULT_MASTER_KEY",
+        "WORKER_TOKEN",
+        "VLLM_TEXT_BASE_URL",
+        "VLLM_VISION_BASE_URL",
+        "VLLM_TEXT_MODEL",
+        "VLLM_VISION_MODEL",
+        "POLL_INTERVAL_SECONDS",
+        "127.0.0.1:",
     ] {
         assert!(
             compose.contains(required),
@@ -301,6 +311,22 @@ fn docker_compose_and_env_example_are_100_percent_self_hosted() {
             required
         );
     }
+    assert!(
+        !compose.contains("INTERNAL_WORKER_TOKEN"),
+        "docker-compose.yml must use WORKER_TOKEN (not INTERNAL_WORKER_TOKEN)"
+    );
+
+    let role_pw_bytes = fs::read(repo_root().join("migrations/0003_set_role_passwords.sh"))
+        .expect("failed to read migrations/0003_set_role_passwords.sh bytes");
+    assert!(
+        !role_pw_bytes.contains(&b'\r'),
+        "migrations/0003_set_role_passwords.sh must use strict LF line endings (zero \\r bytes)"
+    );
+    let gitattributes = read_repo_file(".gitattributes");
+    assert!(
+        gitattributes.contains("*.sh text eol=lf"),
+        ".gitattributes must enforce LF line endings for shell scripts"
+    );
 
     let role_pw_script = read_repo_file("migrations/0003_set_role_passwords.sh");
     for required in [
@@ -335,7 +361,8 @@ fn docker_compose_and_env_example_are_100_percent_self_hosted() {
         "MINIO_ROOT_PASSWORD=",
         "S3_ENDPOINT=",
         "JWT_SECRET=",
-        "INTERNAL_WORKER_TOKEN=",
+        "VAULT_MASTER_KEY=",
+        "WORKER_TOKEN=",
     ] {
         assert!(
             env_example.contains(env_key),
@@ -343,4 +370,8 @@ fn docker_compose_and_env_example_are_100_percent_self_hosted() {
             env_key
         );
     }
+    assert!(
+        !env_example.contains("INTERNAL_WORKER_TOKEN"),
+        ".env.example must use WORKER_TOKEN (not INTERNAL_WORKER_TOKEN)"
+    );
 }

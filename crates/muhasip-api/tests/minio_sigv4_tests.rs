@@ -104,6 +104,16 @@ fn s3_minio_storage_rejects_path_traversal_keys() {
         matches!(get_api_err, ApiError::BadRequest(_)),
         "expected ApiError::BadRequest, got {get_api_err:?}"
     );
+
+    let backslash_put_err = storage
+        .put_object("tenant-1\\escape.xml", b"evil")
+        .expect_err("backslash in key must be rejected on put_object");
+    assert!(matches!(backslash_put_err, StorageError::InvalidKey(_)));
+
+    let backslash_get_err = storage
+        .get_object("tenant-1\\nested\\doc.pdf")
+        .expect_err("backslash in key must be rejected on get_object");
+    assert!(matches!(backslash_get_err, StorageError::InvalidKey(_)));
 }
 
 #[test]

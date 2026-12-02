@@ -43,6 +43,15 @@ async fn main() {
         }
     };
 
+    let state_file = std::env::var("MUHASIP_STATE_FILE")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("./data/state.json"));
+
+    let base_state = AppState::load_or_seed_from_file(&state_file, storage)
+        .expect("failed to initialize crash-safe local JSON state persistence");
+
     let state = match std::env::var("DATABASE_URL")
         .ok()
         .filter(|v| !v.trim().is_empty())
@@ -60,23 +69,18 @@ async fn main() {
                 .await
                 .expect("PostgreSQL 16 health check failed");
 
-            tracing::info!("PostgreSQL 16 SQLx RLS pool connected (app_pool + dispatcher_pool)");
-            AppState::with_demo_seed_and_storage(storage).with_db(db)
+            tracing::info!(
+                "PostgreSQL 16 SQLx RLS pool connected (app_pool + dispatcher_pool); state persistence enabled at {}",
+                state_file.display()
+            );
+            base_state.with_db(db)
         }
         None => {
-            let state_file = std::env::var("MUHASIP_STATE_FILE")
-                .ok()
-                .filter(|v| !v.trim().is_empty())
-                .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from("./data/state.json"));
-
-            let loaded = AppState::load_or_seed_from_file(&state_file, storage)
-                .expect("failed to initialize crash-safe local JSON state persistence");
             tracing::info!(
                 "DATABASE_URL not set; using crash-safe local JSON persistence at {}",
                 state_file.display()
             );
-            loaded
+            base_state
         }
     };
 
