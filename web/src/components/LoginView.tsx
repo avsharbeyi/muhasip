@@ -119,8 +119,8 @@ export default function LoginView({ onLoginSuccess }: LoginViewProps) {
                 <span className="font-medium text-white">
                   Luca Delta Aktarım:
                 </span>{" "}
-                Ön kontrol (Pre-Flight) doğrulamasından geçen fişler `.xlsx`
-                veya CP1254 `.csv` olarak indirilir.
+                Ön kontrol (Pre-Flight) doğrulamasından geçen fişler Excel (.xlsx)
+                veya CP1254 CSV (.csv) olarak indirilir.
               </div>
             </div>
           </div>

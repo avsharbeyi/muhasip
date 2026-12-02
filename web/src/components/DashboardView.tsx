@@ -486,6 +486,7 @@ export default function DashboardView({
             </div>
           ) : selectedCompany ? (
             <VoucherReviewPanel
+              key={selectedCompany.id}
               token={session.token}
               role={session.role}
               company={selectedCompany}

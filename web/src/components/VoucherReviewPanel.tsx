@@ -201,7 +201,13 @@ export default function VoucherReviewPanel({
       await onDataChanged();
     } catch (err) {
       if (err instanceof ApiClientError) {
-        setError(err.message);
+        if (err.status === 409) {
+          setError(
+            "Aktarılacak yeni veya güncellenmiş onaylı fiş bulunmuyor."
+          );
+        } else {
+          setError(err.message);
+        }
         if (err.issues && err.issues.length > 0) {
           setPreFlightIssues(err.issues);
         }
@@ -239,8 +245,24 @@ export default function VoucherReviewPanel({
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
               <span>Vergi Dairesi: {company.tax_office}</span>
-              <span>Defter: {company.profile.book_type}</span>
-              <span>Filo: {company.profile.fleet_type}</span>
+              <span>
+                Defter:{" "}
+                {company.profile.book_type === "Bilanco"
+                  ? "Bilanço"
+                  : company.profile.book_type === "Isletme"
+                    ? "İşletme"
+                    : "Serbest Meslek"}
+              </span>
+              <span>
+                Filo:{" "}
+                {company.profile.fleet_type === "PassengerOnly"
+                  ? "Binek Araç (%70/%30)"
+                  : company.profile.fleet_type === "CommercialOnly"
+                    ? "Ticari Filo"
+                    : company.profile.fleet_type === "Mixed"
+                      ? "Karma Filo"
+                      : "Araç Yok"}
+              </span>
               <span>
                 Luca Hesap Planı:{" "}
                 <strong
