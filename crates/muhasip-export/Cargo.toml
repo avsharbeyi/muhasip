@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+chrono.workspace = true
 muhasip-domain = { path = "../muhasip-domain" }
 muhasip-ledger = { path = "../muhasip-ledger" }
 rust_decimal.workspace = true
@@ -16,7 +17,6 @@ uuid.workspace = true
 
 [dev-dependencies]
 calamine.workspace = true
-chrono.workspace = true
 muhasip-parsers = { path = "../muhasip-parsers" }
 muhasip-rules = { path = "../muhasip-rules" }
 muhasip-tax-params = { path = "../muhasip-tax-params" }

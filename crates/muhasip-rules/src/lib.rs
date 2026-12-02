@@ -2,6 +2,7 @@ pub mod corporate_tax;
 pub mod engine;
 pub mod memory;
 pub mod nace;
+pub mod phase3_analytics;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -14,6 +15,13 @@ pub use corporate_tax::{
 pub use engine::{AiClassificationPrompt, ClassifiedLine, RuleEngine, RuleOutcome};
 pub use memory::{ClassificationMemoryRule, MemoryMatchScope, MemoryStore};
 pub use nace::{NaceRule, NaceRuleSet};
+pub use phase3_analytics::{
+    analyze_financial_risks, analyze_sgk_incentives, simulate_passenger_car_purchase,
+    simulate_sahis_vs_ltd, CarPurchaseOptionSummary, CarPurchaseSimulation,
+    EntityComparisonSimulation, FinancialRiskAlert, FinancialRiskInput, FinancialRiskReport,
+    SgkEmployeeInput, SgkIncentiveRecommendation, SgkIncentiveReport, ADAT_VAT_RATE,
+    SGK_5510_MANUFACTURING_RATE, SGK_5510_NON_MANUFACTURING_RATE, SGK_6111_EMPLOYER_SHARE_RATE,
+};
 
 /// Errors produced by the Turkish accounting rule engine and memory store.
 #[derive(Debug, Error)]

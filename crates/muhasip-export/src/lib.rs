@@ -1,4 +1,5 @@
 pub mod gib_bdp;
+pub mod kdv_iade;
 pub mod luca;
 pub mod luca_isletme;
 pub mod preflight;
@@ -9,6 +10,11 @@ pub use gib_bdp::{
     compute_kdv1_from_single_entry, compute_kdv1_from_vouchers, compute_kdv2_from_vouchers,
     generate_gib_bdp_kdv1_xml, generate_gib_bdp_kdv2_xml, BdpTaxpayerInfo, BdpXmlOutput,
     Kdv1Summary, Kdv2Summary,
+};
+pub use kdv_iade::{
+    export_indirilecek_kdv_xlsx, export_yuklenilen_kdv_xlsx,
+    extract_indirilecek_kdv_rows_from_vouchers, IndirilecekKdvRow, YuklenilenKdvExport,
+    YuklenilenKdvRow,
 };
 pub use luca::{
     ExportAdapter, ExportOutput, ExportWarning, ExportedEntryRef, LucaExportAdapter,
