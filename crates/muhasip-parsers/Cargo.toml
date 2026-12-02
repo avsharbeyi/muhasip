@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+calamine.workspace = true
 chrono.workspace = true
 encoding_rs.workspace = true
 muhasip-domain = { path = "../muhasip-domain" }
@@ -13,3 +14,6 @@ rust_decimal.workspace = true
 thiserror.workspace = true
 uuid.workspace = true
 zip.workspace = true
+
+[dev-dependencies]
+rust_xlsxwriter.workspace = true

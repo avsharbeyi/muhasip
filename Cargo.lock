@@ -726,11 +726,13 @@ dependencies = [
 name = "muhasip-parsers"
 version = "0.1.0"
 dependencies = [
+ "calamine",
  "chrono",
  "encoding_rs",
  "muhasip-domain",
  "quick-xml 0.37.5",
  "rust_decimal",
+ "rust_xlsxwriter",
  "thiserror",
  "uuid",
  "zip",

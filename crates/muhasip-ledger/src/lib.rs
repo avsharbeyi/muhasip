@@ -1,12 +1,15 @@
+pub mod bank_reconcile;
 pub mod depreciation;
 pub mod rounding;
 pub mod single_entry;
+pub mod trial_balance;
 pub mod voucher;
 
 use muhasip_domain::BookType;
 use rust_decimal::Decimal;
 use thiserror::Error;
 
+pub use bank_reconcile::build_daily_bank_vouchers;
 pub use depreciation::{
     calculate_depreciation_schedule, AnnualDepreciationRow, FixedAssetInput, OtvKdvElection,
 };
@@ -14,6 +17,9 @@ pub use rounding::{round2, split_ratio_try};
 pub use single_entry::{
     build_single_entry_records, summarize_single_entry_period, DefterBeyanCategory,
     SingleEntryKind, SingleEntryOutcome, SingleEntryPeriodSummary, SingleEntryRecord,
+};
+pub use trial_balance::{
+    compute_trial_balance, OpeningBalance, TrialBalanceReport, TrialBalanceRow, TrialBalanceWarning,
 };
 pub use voucher::{
     build_tdhp_voucher, verify_voucher_balance, ApprovalStatus, CounterpartyAccounts, JournalEntry,

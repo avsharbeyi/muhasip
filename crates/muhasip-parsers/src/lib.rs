@@ -1,4 +1,5 @@
 pub mod archive;
+pub mod bank;
 pub mod encoding;
 pub mod luca_accounts;
 pub mod ubl_tr;
@@ -8,6 +9,10 @@ use muhasip_domain::{CompanyProfile, DocumentType, NormalizedDocument};
 use thiserror::Error;
 
 pub use archive::{unpack_zip_safely, ExtractedArchiveFile, ZipLimits};
+pub use bank::{
+    parse_bank_statement_csv, parse_bank_statement_excel, parse_bank_statement_mt940,
+    BankTransaction, BankTxnDirection,
+};
 pub use encoding::decode_turkish_text;
 pub use luca_accounts::parse_luca_account_plan_csv;
 pub use ubl_tr::parse_ubl_tr_invoice;
