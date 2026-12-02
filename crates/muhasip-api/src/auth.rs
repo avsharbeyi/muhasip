@@ -25,6 +25,16 @@ impl Role {
     pub fn can_mutate_companies(self) -> bool {
         !matches!(self, Self::ClientReadOnly)
     }
+
+    /// Returns true if the role is allowed to upload documents (OfficeOwner, Accountant, Intern).
+    pub fn can_upload_documents(self) -> bool {
+        !matches!(self, Self::ClientReadOnly)
+    }
+
+    /// Returns true if the role is allowed to approve/reopen vouchers, manage memory, or export to Luca.
+    pub fn can_smmm_approve_or_export(self) -> bool {
+        matches!(self, Self::OfficeOwner | Self::Accountant)
+    }
 }
 
 /// Verified tenant/user identity extracted from an HS256 JWT on every protected route.

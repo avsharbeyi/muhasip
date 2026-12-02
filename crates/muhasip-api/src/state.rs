@@ -5,19 +5,45 @@ use std::sync::{Arc, RwLock};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use muhasip_billing::{PlanTier, TenantUsage};
-use muhasip_domain::{CompanyAccount, CompanyProfile};
-use muhasip_rules::{NaceRuleSet, RuleEngine};
+use muhasip_domain::{CompanyAccount, CompanyProfile, NormalizedDocument};
+use muhasip_export::{ExportedEntryRef, PreFlightIssue, PreFlightSeverity};
+use muhasip_ledger::JournalEntry;
+use muhasip_rules::{MemoryStore, NaceRuleSet, RuleEngine};
 use muhasip_tax_params::{TaxParamRegistry, TaxParameters};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{json, Value};
 use thiserror::Error;
 use uuid::Uuid;
 
 use crate::auth::{hash_password, JwtService, Role};
 use crate::storage::{InMemoryStorage, ObjectStorage};
+
+/// Serializable DTO for a Phase 1 Pre-Flight validation issue returned on HTTP 422.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PreFlightIssueDto {
+    pub entry_id: Uuid,
+    pub severity: String,
+    pub code: String,
+    pub message: String,
+}
+
+impl From<&PreFlightIssue> for PreFlightIssueDto {
+    fn from(issue: &PreFlightIssue) -> Self {
+        let severity = match issue.severity {
+            PreFlightSeverity::Error => "error",
+            PreFlightSeverity::Warning => "warning",
+        };
+        Self {
+            entry_id: issue.entry_id,
+            severity: severity.to_string(),
+            code: issue.code.clone(),
+            message: issue.message.clone(),
+        }
+    }
+}
 
 /// Unified HTTP API error mapped cleanly to JSON responses.
 #[derive(Debug, Error)]
@@ -34,6 +60,12 @@ pub enum ApiError {
     #[error("bad request: {0}")]
     BadRequest(String),
 
+    #[error("conflict: {0}")]
+    Conflict(String),
+
+    #[error("pre-flight validation failed with {} issue(s)", .0.len())]
+    PreFlightFailed(Vec<PreFlightIssueDto>),
+
     #[error("quota exceeded for {resource}: {used} > {hard_limit}")]
     QuotaExceeded {
         resource: String,
@@ -47,16 +79,30 @@ pub enum ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let status = match &self {
-            Self::Unauthorized(_) => StatusCode::UNAUTHORIZED,
-            Self::Forbidden(_) => StatusCode::FORBIDDEN,
-            Self::NotFound(_) => StatusCode::NOT_FOUND,
-            Self::BadRequest(_) => StatusCode::BAD_REQUEST,
-            Self::QuotaExceeded { .. } => StatusCode::PAYMENT_REQUIRED,
-            Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
-        };
+        match &self {
+            Self::PreFlightFailed(issues) => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(json!({
+                    "error": self.to_string(),
+                    "issues": issues,
+                })),
+            )
+                .into_response(),
+            _ => {
+                let status = match &self {
+                    Self::Unauthorized(_) => StatusCode::UNAUTHORIZED,
+                    Self::Forbidden(_) => StatusCode::FORBIDDEN,
+                    Self::NotFound(_) => StatusCode::NOT_FOUND,
+                    Self::BadRequest(_) => StatusCode::BAD_REQUEST,
+                    Self::Conflict(_) => StatusCode::CONFLICT,
+                    Self::QuotaExceeded { .. } => StatusCode::PAYMENT_REQUIRED,
+                    Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+                    Self::PreFlightFailed(_) => unreachable!(),
+                };
 
-        (status, Json(json!({ "error": self.to_string() }))).into_response()
+                (status, Json(json!({ "error": self.to_string() }))).into_response()
+            }
+        }
     }
 }
 
@@ -90,6 +136,100 @@ pub struct CompanyRecord {
     pub profile: CompanyProfile,
 }
 
+/// Processing status for an ingested document.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DocumentStatus {
+    NeedsReview,
+    Queued,
+    WrongCompanyVkn,
+}
+
+/// Raw uploaded file tracked for SHA-256 deduplication and object storage reference.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocumentFileRecord {
+    pub id: Uuid,
+    pub tenant_id: Uuid,
+    pub company_id: Uuid,
+    pub filename: String,
+    pub sha256: String,
+    pub storage_key: String,
+    pub size_bytes: usize,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Logical document extracted from an uploaded file (or from inside a ZIP archive).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocumentRecord {
+    pub id: Uuid,
+    pub tenant_id: Uuid,
+    pub company_id: Uuid,
+    pub file_id: Uuid,
+    pub filename: String,
+    pub ettn: Option<String>,
+    pub status: DocumentStatus,
+    pub normalized: Option<NormalizedDocument>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Background job type enqueued when deterministic processing requires OCR or AI classification.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExtractionJobType {
+    ClassifyItems,
+    OcrExtract,
+}
+
+/// Queued extraction/classification job record.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExtractionJobRecord {
+    pub id: Uuid,
+    pub tenant_id: Uuid,
+    pub company_id: Uuid,
+    pub document_id: Uuid,
+    pub job_type: ExtractionJobType,
+    pub status: String,
+    pub payload: Value,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Export batch record storing exported entry references for delta-only Luca exports.
+#[derive(Debug, Clone)]
+pub struct ExportBatchRecord {
+    pub id: Uuid,
+    pub tenant_id: Uuid,
+    pub company_id: Uuid,
+    pub format: String,
+    pub filename: String,
+    pub exported_entries: Vec<ExportedEntryRef>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Non-PII audit log entry tracking SMMM approval, reopen, memory, and export actions.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuditLogEntry {
+    pub id: Uuid,
+    pub tenant_id: Uuid,
+    pub actor_user_id: Uuid,
+    pub action: String,
+    pub entity_id: Uuid,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Well-known Turkish mega-vendor VKNs (fuel, retail, marketplaces) where `VknOnly` memory is forbidden.
+pub fn default_mega_vendor_vkns() -> Vec<String> {
+    vec![
+        "6490039946".to_string(), // Shell & Turcas Petrol A.Ş.
+        "6440072907".to_string(), // Opet Petrolcülük A.Ş.
+        "7290015014".to_string(), // Petrol Ofisi A.Ş.
+        "6220529513".to_string(), // Migros Ticaret A.Ş.
+        "1750051846".to_string(), // BİM Birleşik Mağazalar A.Ş.
+        "3130557669".to_string(), // DSM Grup (Trendyol)
+        "2650089413".to_string(), // D-Market (Hepsiburada)
+        "0680886689".to_string(), // Amazon Turkey
+    ]
+}
+
 /// In-memory tenant-scoped store ready to be swapped for PostgreSQL/RLS repository.
 #[derive(Debug, Default)]
 pub struct TenantStore {
@@ -97,6 +237,36 @@ pub struct TenantStore {
     pub users_by_email: HashMap<String, UserRecord>,
     pub companies: HashMap<Uuid, CompanyRecord>,
     pub accounts: HashMap<(Uuid, Uuid), Vec<CompanyAccount>>,
+    pub document_files: HashMap<(Uuid, Uuid), Vec<DocumentFileRecord>>,
+    pub documents: HashMap<(Uuid, Uuid), Vec<DocumentRecord>>,
+    pub extraction_jobs: HashMap<(Uuid, Uuid), Vec<ExtractionJobRecord>>,
+    pub memory_stores: HashMap<(Uuid, Uuid), MemoryStore>,
+    pub vouchers: HashMap<(Uuid, Uuid), Vec<JournalEntry>>,
+    pub export_batches: HashMap<(Uuid, Uuid), Vec<ExportBatchRecord>>,
+    pub audit_logs: HashMap<Uuid, Vec<AuditLogEntry>>,
+}
+
+impl TenantStore {
+    /// Appends a non-PII audit log entry under `tenant_id`.
+    pub fn append_audit_log(
+        &mut self,
+        tenant_id: Uuid,
+        actor_user_id: Uuid,
+        action: impl Into<String>,
+        entity_id: Uuid,
+    ) {
+        self.audit_logs
+            .entry(tenant_id)
+            .or_default()
+            .push(AuditLogEntry {
+                id: Uuid::new_v4(),
+                tenant_id,
+                actor_user_id,
+                action: action.into(),
+                entity_id,
+                created_at: Utc::now(),
+            });
+    }
 }
 
 /// Shared application state injected into Axum handlers.

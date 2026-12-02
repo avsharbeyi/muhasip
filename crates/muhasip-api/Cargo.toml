@@ -9,6 +9,8 @@ muhasip-domain = { path = "../muhasip-domain" }
 muhasip-tax-params = { path = "../muhasip-tax-params" }
 muhasip-parsers = { path = "../muhasip-parsers" }
 muhasip-rules = { path = "../muhasip-rules" }
+muhasip-ledger = { path = "../muhasip-ledger" }
+muhasip-export = { path = "../muhasip-export" }
 muhasip-billing = { path = "../muhasip-billing" }
 
 axum.workspace = true

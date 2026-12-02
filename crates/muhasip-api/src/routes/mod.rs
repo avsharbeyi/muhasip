@@ -1,4 +1,7 @@
 pub mod companies;
+pub mod documents;
+pub mod exports;
+pub mod vouchers;
 
 use axum::extract::State;
 use axum::routing::{get, post};
@@ -107,6 +110,31 @@ pub fn build_router(state: AppState) -> Router {
             "/api/v1/companies/{company_id}/accounts",
             get(companies::list_company_accounts),
         )
+        .route(
+            "/api/v1/companies/{company_id}/documents/upload",
+            post(documents::upload_document),
+        )
+        .route(
+            "/api/v1/companies/{company_id}/vouchers",
+            get(vouchers::list_vouchers),
+        )
+        .route(
+            "/api/v1/companies/{company_id}/vouchers/{voucher_id}/approve",
+            post(vouchers::approve_voucher),
+        )
+        .route(
+            "/api/v1/companies/{company_id}/vouchers/{voucher_id}/reopen",
+            post(vouchers::reopen_voucher),
+        )
+        .route(
+            "/api/v1/companies/{company_id}/memory",
+            post(vouchers::register_memory_rule),
+        )
+        .route(
+            "/api/v1/companies/{company_id}/exports/luca",
+            post(exports::export_luca),
+        )
+        .route("/api/v1/audit-logs", get(vouchers::list_audit_logs))
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
         .with_state(state)

@@ -1,0 +1,176 @@
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::Json;
+use muhasip_ledger::{verify_voucher_balance, ApprovalStatus, JournalEntry};
+use muhasip_rules::{ClassificationMemoryRule, MemoryStore};
+use uuid::Uuid;
+
+use crate::auth::AuthContext;
+use crate::state::{default_mega_vendor_vkns, ApiError, AppState, AuditLogEntry};
+
+/// `GET /api/v1/companies/{company_id}/vouchers`
+pub async fn list_vouchers(
+    auth: AuthContext,
+    State(state): State<AppState>,
+    Path(company_id): Path<Uuid>,
+) -> Result<Json<Vec<JournalEntry>>, ApiError> {
+    let store = state.store.read().expect("tenant store lock poisoned");
+    ensure_company_in_tenant(&store, auth.tenant_id, company_id)?;
+
+    let vouchers = store
+        .vouchers
+        .get(&(auth.tenant_id, company_id))
+        .cloned()
+        .unwrap_or_default();
+
+    Ok(Json(vouchers))
+}
+
+/// `POST /api/v1/companies/{company_id}/vouchers/{voucher_id}/approve`
+pub async fn approve_voucher(
+    auth: AuthContext,
+    State(state): State<AppState>,
+    Path((company_id, voucher_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<JournalEntry>, ApiError> {
+    if !auth.role.can_smmm_approve_or_export() {
+        return Err(ApiError::Forbidden(
+            "only OfficeOwner or Accountant may approve vouchers".to_string(),
+        ));
+    }
+
+    let mut store = state.store.write().expect("tenant store lock poisoned");
+    ensure_company_in_tenant(&store, auth.tenant_id, company_id)?;
+
+    let updated = {
+        let vouchers = store
+            .vouchers
+            .get_mut(&(auth.tenant_id, company_id))
+            .ok_or_else(|| ApiError::NotFound(format!("voucher {voucher_id} not found")))?;
+
+        let voucher = vouchers
+            .iter_mut()
+            .find(|v| v.id == voucher_id)
+            .ok_or_else(|| ApiError::NotFound(format!("voucher {voucher_id} not found")))?;
+
+        verify_voucher_balance(voucher)
+            .map_err(|e| ApiError::BadRequest(format!("voucher balance check failed: {e}")))?;
+
+        voucher.approval_status = ApprovalStatus::Approved;
+        voucher.clone()
+    };
+
+    store.append_audit_log(auth.tenant_id, auth.user_id, "voucher.approved", voucher_id);
+
+    Ok(Json(updated))
+}
+
+/// `POST /api/v1/companies/{company_id}/vouchers/{voucher_id}/reopen`
+pub async fn reopen_voucher(
+    auth: AuthContext,
+    State(state): State<AppState>,
+    Path((company_id, voucher_id)): Path<(Uuid, Uuid)>,
+) -> Result<Json<JournalEntry>, ApiError> {
+    if !auth.role.can_smmm_approve_or_export() {
+        return Err(ApiError::Forbidden(
+            "only OfficeOwner or Accountant may reopen vouchers".to_string(),
+        ));
+    }
+
+    let mut store = state.store.write().expect("tenant store lock poisoned");
+    ensure_company_in_tenant(&store, auth.tenant_id, company_id)?;
+
+    let updated = {
+        let vouchers = store
+            .vouchers
+            .get_mut(&(auth.tenant_id, company_id))
+            .ok_or_else(|| ApiError::NotFound(format!("voucher {voucher_id} not found")))?;
+
+        let voucher = vouchers
+            .iter_mut()
+            .find(|v| v.id == voucher_id)
+            .ok_or_else(|| ApiError::NotFound(format!("voucher {voucher_id} not found")))?;
+
+        match voucher.approval_status {
+            ApprovalStatus::Approved | ApprovalStatus::Exported => {
+                voucher.approval_status = ApprovalStatus::Draft;
+                voucher.entry_version = voucher.entry_version.saturating_add(1);
+                voucher.clone()
+            }
+            ApprovalStatus::Draft => {
+                return Err(ApiError::Conflict(
+                    "voucher is already in Draft status".to_string(),
+                ));
+            }
+        }
+    };
+
+    store.append_audit_log(auth.tenant_id, auth.user_id, "voucher.reopened", voucher_id);
+
+    Ok(Json(updated))
+}
+
+/// `POST /api/v1/companies/{company_id}/memory`
+pub async fn register_memory_rule(
+    auth: AuthContext,
+    State(state): State<AppState>,
+    Path(company_id): Path<Uuid>,
+    Json(rule): Json<ClassificationMemoryRule>,
+) -> Result<(StatusCode, Json<ClassificationMemoryRule>), ApiError> {
+    if !auth.role.can_smmm_approve_or_export() {
+        return Err(ApiError::Forbidden(
+            "only OfficeOwner or Accountant may register classification memory rules".to_string(),
+        ));
+    }
+
+    let mut store = state.store.write().expect("tenant store lock poisoned");
+    ensure_company_in_tenant(&store, auth.tenant_id, company_id)?;
+
+    let memory = store
+        .memory_stores
+        .entry((auth.tenant_id, company_id))
+        .or_insert_with(|| MemoryStore::new(default_mega_vendor_vkns()));
+
+    memory
+        .register_rule(rule.clone())
+        .map_err(|e| ApiError::BadRequest(e.to_string()))?;
+
+    store.append_audit_log(
+        auth.tenant_id,
+        auth.user_id,
+        "memory.registered",
+        company_id,
+    );
+
+    Ok((StatusCode::CREATED, Json(rule)))
+}
+
+/// `GET /api/v1/audit-logs`
+pub async fn list_audit_logs(
+    auth: AuthContext,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<AuditLogEntry>>, ApiError> {
+    let store = state.store.read().expect("tenant store lock poisoned");
+    let logs = store
+        .audit_logs
+        .get(&auth.tenant_id)
+        .cloned()
+        .unwrap_or_default();
+    Ok(Json(logs))
+}
+
+fn ensure_company_in_tenant(
+    store: &crate::state::TenantStore,
+    tenant_id: Uuid,
+    company_id: Uuid,
+) -> Result<(), ApiError> {
+    let belongs = store
+        .companies
+        .get(&company_id)
+        .is_some_and(|c| c.tenant_id == tenant_id);
+    if !belongs {
+        return Err(ApiError::NotFound(format!(
+            "company {company_id} not found"
+        )));
+    }
+    Ok(())
+}
