@@ -1,12 +1,22 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
-use muhasip_ledger::{verify_voucher_balance, ApprovalStatus, JournalEntry};
+use muhasip_ledger::{
+    summarize_single_entry_period, verify_voucher_balance, ApprovalStatus, JournalEntry,
+    SingleEntryPeriodSummary, SingleEntryRecord,
+};
 use muhasip_rules::{ClassificationMemoryRule, MemoryStore};
+use serde::Serialize;
 use uuid::Uuid;
 
 use crate::auth::{AuthContext, Role};
 use crate::state::{default_mega_vendor_vkns, ApiError, AppState, AuditLogEntry};
+
+#[derive(Debug, Serialize)]
+pub struct SingleEntryListResponse {
+    pub records: Vec<SingleEntryRecord>,
+    pub summary: SingleEntryPeriodSummary,
+}
 
 /// `GET /api/v1/companies/{company_id}/vouchers`
 pub async fn list_vouchers(
@@ -24,6 +34,25 @@ pub async fn list_vouchers(
         .unwrap_or_default();
 
     Ok(Json(vouchers))
+}
+
+/// `GET /api/v1/companies/{company_id}/single-entry`
+pub async fn list_single_entry(
+    auth: AuthContext,
+    State(state): State<AppState>,
+    Path(company_id): Path<Uuid>,
+) -> Result<Json<SingleEntryListResponse>, ApiError> {
+    let store = state.store.read().expect("tenant store lock poisoned");
+    ensure_company_in_tenant(&store, auth.tenant_id, company_id)?;
+
+    let records = store
+        .single_entry_records
+        .get(&company_id)
+        .cloned()
+        .unwrap_or_default();
+    let summary = summarize_single_entry_period(&records);
+
+    Ok(Json(SingleEntryListResponse { records, summary }))
 }
 
 /// `POST /api/v1/companies/{company_id}/vouchers/{voucher_id}/approve`

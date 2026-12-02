@@ -9,7 +9,7 @@ use chrono::{DateTime, Duration, NaiveDate, Utc};
 use muhasip_billing::{PlanTier, TenantUsage};
 use muhasip_domain::{CompanyAccount, CompanyProfile, NormalizedDocument};
 use muhasip_export::{ExportedEntryRef, PreFlightIssue, PreFlightSeverity};
-use muhasip_ledger::JournalEntry;
+use muhasip_ledger::{JournalEntry, SingleEntryRecord};
 use muhasip_rules::{MemoryStore, NaceRuleSet, RuleEngine};
 use muhasip_tax_params::{TaxParamRegistry, TaxParameters};
 use rust_decimal::Decimal;
@@ -269,6 +269,7 @@ pub struct TenantStore {
     pub extraction_jobs: HashMap<(Uuid, Uuid), Vec<ExtractionJobRecord>>,
     pub memory_stores: HashMap<(Uuid, Uuid), MemoryStore>,
     pub vouchers: HashMap<(Uuid, Uuid), Vec<JournalEntry>>,
+    pub single_entry_records: HashMap<Uuid, Vec<SingleEntryRecord>>,
     pub export_batches: HashMap<(Uuid, Uuid), Vec<ExportBatchRecord>>,
     pub audit_logs: HashMap<Uuid, Vec<AuditLogEntry>>,
 }

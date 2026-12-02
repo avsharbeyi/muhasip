@@ -2,10 +2,13 @@ use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::Json;
-use chrono::Utc;
+use chrono::{NaiveDate, Utc};
 use muhasip_billing::{QuotaDecision, QuotaEnforcer};
-use muhasip_domain::CompanyProfile;
-use muhasip_ledger::{build_tdhp_voucher, CounterpartyAccounts, JournalEntry};
+use muhasip_domain::{BookType, CompanyProfile};
+use muhasip_ledger::{
+    build_single_entry_records, build_tdhp_voucher, CounterpartyAccounts, JournalEntry,
+    SingleEntryOutcome, SingleEntryRecord,
+};
 use muhasip_parsers::{parse_ubl_tr_invoice, unpack_zip_safely, ParserError, ZipLimits};
 use muhasip_rules::{MemoryStore, RuleOutcome};
 use serde::{Deserialize, Serialize};
@@ -29,6 +32,8 @@ struct JsonUploadPayload {
 pub struct UploadDocumentResponse {
     pub documents_created: usize,
     pub vouchers_created: usize,
+    pub single_entry_created: usize,
+    pub pending_cash_settlement: usize,
     pub jobs_queued: usize,
     pub warnings: Vec<String>,
 }
@@ -51,6 +56,7 @@ pub async fn upload_document(
     }
 
     let (filename, raw_bytes) = extract_filename_and_bytes(&headers, &body)?;
+    let payment_date = extract_payment_date(&headers)?;
     if raw_bytes.is_empty() {
         return Err(ApiError::BadRequest(
             "uploaded file body cannot be empty".to_string(),
@@ -195,6 +201,8 @@ pub async fn upload_document(
             Json(UploadDocumentResponse {
                 documents_created: 1,
                 vouchers_created: 0,
+                single_entry_created: 0,
+                pending_cash_settlement: 0,
                 jobs_queued: 1,
                 warnings: Vec::new(),
             }),
@@ -227,6 +235,8 @@ pub async fn upload_document(
     let mut seen_ettns = existing_ettns;
     let mut new_docs: Vec<DocumentRecord> = Vec::new();
     let mut new_vouchers: Vec<JournalEntry> = Vec::new();
+    let mut new_single_entries: Vec<SingleEntryRecord> = Vec::new();
+    let mut pending_cash_settlement: usize = 0;
     let mut new_jobs: Vec<ExtractionJobRecord> = Vec::new();
     let mut warnings: Vec<String> = Vec::new();
     let mut deterministic_count: u32 = 0;
@@ -241,10 +251,13 @@ pub async fn upload_document(
             &xml_bytes,
             &company_profile,
             &memory_snapshot,
+            payment_date,
             is_zip,
             &mut seen_ettns,
             &mut new_docs,
             &mut new_vouchers,
+            &mut new_single_entries,
+            &mut pending_cash_settlement,
             &mut new_jobs,
             &mut warnings,
             &mut deterministic_count,
@@ -258,6 +271,7 @@ pub async fn upload_document(
 
     let documents_created = new_docs.len();
     let vouchers_created = new_vouchers.len();
+    let single_entry_created = new_single_entries.len();
     let jobs_queued = new_jobs.len();
 
     {
@@ -278,6 +292,13 @@ pub async fn upload_document(
             });
         store.documents.entry(key).or_default().extend(new_docs);
         store.vouchers.entry(key).or_default().extend(new_vouchers);
+        if !new_single_entries.is_empty() {
+            store
+                .single_entry_records
+                .entry(company_id)
+                .or_default()
+                .extend(new_single_entries);
+        }
         store
             .extraction_jobs
             .entry(key)
@@ -297,6 +318,8 @@ pub async fn upload_document(
         Json(UploadDocumentResponse {
             documents_created,
             vouchers_created,
+            single_entry_created,
+            pending_cash_settlement,
             jobs_queued,
             warnings,
         }),
@@ -313,10 +336,13 @@ fn process_xml_invoice(
     xml_bytes: &[u8],
     company: &CompanyProfile,
     memory: &MemoryStore,
+    payment_date: Option<NaiveDate>,
     is_zip: bool,
     seen_ettns: &mut Vec<String>,
     new_docs: &mut Vec<DocumentRecord>,
     new_vouchers: &mut Vec<JournalEntry>,
+    new_single_entries: &mut Vec<SingleEntryRecord>,
+    pending_cash_settlement: &mut usize,
     new_jobs: &mut Vec<ExtractionJobRecord>,
     warnings: &mut Vec<String>,
     deterministic_count: &mut u32,
@@ -375,28 +401,64 @@ fn process_xml_invoice(
         .classify(&parsed, company, tax_params, memory)
     {
         RuleOutcome::Resolved(classified_lines) => {
-            let voucher = build_tdhp_voucher(
-                &parsed,
-                &classified_lines,
-                company,
-                parsed.document_date,
-                &CounterpartyAccounts::default(),
-            )
-            .map_err(|e| ApiError::BadRequest(format!("voucher generation failed: {e}")))?;
+            if company.book_type == BookType::Bilanco {
+                let voucher = build_tdhp_voucher(
+                    &parsed,
+                    &classified_lines,
+                    company,
+                    parsed.document_date,
+                    &CounterpartyAccounts::default(),
+                )
+                .map_err(|e| ApiError::BadRequest(format!("voucher generation failed: {e}")))?;
 
-            new_docs.push(DocumentRecord {
-                id: parsed.id,
-                tenant_id,
-                company_id,
-                file_id,
-                filename: xml_name.to_string(),
-                ettn: parsed.ettn.clone(),
-                status: DocumentStatus::NeedsReview,
-                normalized: Some(parsed),
-                created_at: now,
-            });
-            new_vouchers.push(voucher);
-            *deterministic_count = deterministic_count.saturating_add(1);
+                new_docs.push(DocumentRecord {
+                    id: parsed.id,
+                    tenant_id,
+                    company_id,
+                    file_id,
+                    filename: xml_name.to_string(),
+                    ettn: parsed.ettn.clone(),
+                    status: DocumentStatus::NeedsReview,
+                    normalized: Some(parsed),
+                    created_at: now,
+                });
+                new_vouchers.push(voucher);
+                *deterministic_count = deterministic_count.saturating_add(1);
+            } else {
+                let outcome = build_single_entry_records(
+                    &parsed,
+                    &classified_lines,
+                    company,
+                    parsed.document_date,
+                    payment_date,
+                )
+                .map_err(|e| {
+                    ApiError::BadRequest(format!("single-entry booking failed: {e}"))
+                })?;
+
+                match outcome {
+                    SingleEntryOutcome::Booked(records) => {
+                        new_single_entries.extend(records);
+                        *deterministic_count = deterministic_count.saturating_add(1);
+                    }
+                    SingleEntryOutcome::PendingCashSettlement { reason, .. } => {
+                        *pending_cash_settlement = pending_cash_settlement.saturating_add(1);
+                        warnings.push(format!("{xml_name}: {reason}"));
+                    }
+                }
+
+                new_docs.push(DocumentRecord {
+                    id: parsed.id,
+                    tenant_id,
+                    company_id,
+                    file_id,
+                    filename: xml_name.to_string(),
+                    ettn: parsed.ettn.clone(),
+                    status: DocumentStatus::NeedsReview,
+                    normalized: Some(parsed),
+                    created_at: now,
+                });
+            }
         }
         RuleOutcome::NeedsAiClassification(prompt) => {
             let doc_id = parsed.id;
@@ -431,6 +493,26 @@ fn process_xml_invoice(
     }
 
     Ok(())
+}
+
+fn extract_payment_date(headers: &HeaderMap) -> Result<Option<NaiveDate>, ApiError> {
+    let Some(raw_val) = headers.get("x-payment-date") else {
+        return Ok(None);
+    };
+    let text = raw_val
+        .to_str()
+        .map_err(|_| ApiError::BadRequest("X-Payment-Date header must be valid ASCII".to_string()))?
+        .trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    NaiveDate::parse_from_str(text, "%Y-%m-%d")
+        .map(Some)
+        .map_err(|_| {
+            ApiError::BadRequest(format!(
+                "invalid X-Payment-Date '{text}'; expected YYYY-MM-DD"
+            ))
+        })
 }
 
 fn extract_filename_and_bytes(

@@ -136,6 +136,10 @@ pub fn build_router(state: AppState) -> Router {
             get(vouchers::list_vouchers),
         )
         .route(
+            "/api/v1/companies/{company_id}/single-entry",
+            get(vouchers::list_single_entry),
+        )
+        .route(
             "/api/v1/companies/{company_id}/vouchers/{voucher_id}/approve",
             post(vouchers::approve_voucher),
         )
@@ -150,6 +154,14 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/companies/{company_id}/exports/luca",
             post(exports::export_luca),
+        )
+        .route(
+            "/api/v1/companies/{company_id}/exports/gib-bdp",
+            post(exports::export_gib_bdp),
+        )
+        .route(
+            "/api/v1/companies/{company_id}/exports/luca-isletme",
+            post(exports::export_luca_isletme),
         )
         .route("/api/v1/audit-logs", get(vouchers::list_audit_logs))
         .merge(internal_routes)
