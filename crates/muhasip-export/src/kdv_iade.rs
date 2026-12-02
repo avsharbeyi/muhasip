@@ -340,11 +340,10 @@ pub fn extract_indirilecek_kdv_rows_from_vouchers(
         let invoice_no = entry.document_id.to_string();
 
         for (code, line_desc, vat_amount_try) in &regular_vat_lines {
-            let net_amount_try = if regular_vat_lines.len() == 1 && non_vat_debit_sum > Decimal::ZERO
-            {
-                non_vat_debit_sum
-            } else if let Some(rate) = infer_vat_rate_from_account(code) {
+            let net_amount_try = if let Some(rate) = infer_vat_rate_from_account(code) {
                 round2(*vat_amount_try / rate)
+            } else if regular_vat_lines.len() == 1 && non_vat_debit_sum > Decimal::ZERO {
+                non_vat_debit_sum
             } else if total_entry_vat > Decimal::ZERO && non_vat_debit_sum > Decimal::ZERO {
                 round2(non_vat_debit_sum * (*vat_amount_try / total_entry_vat))
             } else {

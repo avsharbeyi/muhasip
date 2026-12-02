@@ -70,11 +70,14 @@ pub async fn export_kdv_iade(
     }
 
     let key = (auth.tenant_id, company_id);
-    let approved_vouchers: Vec<JournalEntry> = {
+    let (approved_vouchers, doc_meta): (
+        Vec<JournalEntry>,
+        std::collections::HashMap<String, (Option<String>, Option<String>, Option<String>)>,
+    ) = {
         let store = state.store.read().expect("tenant store lock poisoned");
         ensure_company_in_tenant(&store, auth.tenant_id, company_id)?;
 
-        store
+        let vouchers = store
             .vouchers
             .get(&key)
             .map(|list| {
@@ -88,12 +91,54 @@ pub async fn export_kdv_iade(
                     .cloned()
                     .collect()
             })
-            .unwrap_or_default()
+            .unwrap_or_default();
+
+        let meta = store
+            .documents
+            .get(&key)
+            .map(|docs| {
+                docs.iter()
+                    .filter_map(|d| {
+                        d.normalized.as_ref().map(|n| {
+                            (
+                                n.id.to_string(),
+                                (
+                                    n.doc_no.clone(),
+                                    n.counterparty_vkn.clone(),
+                                    n.counterparty_name.clone(),
+                                ),
+                            )
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        (vouchers, meta)
+    };
+
+    let enrich_rows = |mut rows: Vec<muhasip_export::IndirilecekKdvRow>| {
+        for row in &mut rows {
+            if let Some((doc_no, vkn, title)) = doc_meta.get(&row.invoice_no) {
+                if let Some(no) = doc_no.as_deref().filter(|s| !s.trim().is_empty()) {
+                    row.invoice_no = no.trim().to_string();
+                }
+                if row.seller_vkn.is_empty() {
+                    if let Some(v) = vkn.as_deref().filter(|s| !s.trim().is_empty()) {
+                        row.seller_vkn = v.trim().to_string();
+                    }
+                }
+                if let Some(t) = title.as_deref().filter(|s| !s.trim().is_empty()) {
+                    row.seller_title = t.trim().to_string();
+                }
+            }
+        }
+        rows
     };
 
     match kind.as_str() {
         "indirilecek" => {
-            let rows = extract_indirilecek_kdv_rows_from_vouchers(&approved_vouchers);
+            let rows = enrich_rows(extract_indirilecek_kdv_rows_from_vouchers(&approved_vouchers));
             let row_count = rows.len();
             let bytes = export_indirilecek_kdv_xlsx(&rows)
                 .map_err(|e| ApiError::Internal(format!("failed to generate indirilecek KDV xlsx: {e}")))?;
@@ -129,7 +174,7 @@ pub async fn export_kdv_iade(
             let max_vat_rate = req.max_vat_rate.unwrap_or(Decimal::new(20, 2));
             let rows: Vec<YuklenilenKdvRow> = match req.rows {
                 Some(explicit_rows) => explicit_rows,
-                None => extract_indirilecek_kdv_rows_from_vouchers(&approved_vouchers)
+                None => enrich_rows(extract_indirilecek_kdv_rows_from_vouchers(&approved_vouchers))
                     .into_iter()
                     .map(|r| YuklenilenKdvRow {
                         invoice_date: r.invoice_date,
