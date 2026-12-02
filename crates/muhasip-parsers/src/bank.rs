@@ -208,9 +208,9 @@ fn extract_vkn_from_narrative(narrative: &str) -> Option<String> {
 
 fn parse_mt940_61_line(body: &str) -> Result<BankTransaction, ParserError> {
     let s = body.trim();
-    if s.len() < 9 {
+    if s.len() < 9 || !s.is_ascii() {
         return Err(ParserError::InvalidCsv(format!(
-            "MT940 :61: line too short: '{s}'"
+            "MT940 :61: line too short or non-ASCII: '{s}'"
         )));
     }
 

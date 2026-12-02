@@ -550,8 +550,8 @@ export default function Phase2Panel({
                 </h2>
                 <p className="text-xs text-slate-500 mt-1">
                   Ekstre satırları VKN eşleştirmesiyle günlük toplu mahsup fişi
-                  olarak üretilir (EFT/havale masrafları otomatik 770 hesabına
-                  ayrılır).
+                  olarak üretilir (EFT/havale masrafları otomatik 780.01
+                  finansman giderleri hesabına ayrılır).
                 </p>
               </div>
 

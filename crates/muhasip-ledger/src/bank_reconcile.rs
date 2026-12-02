@@ -68,6 +68,7 @@ fn classify_counterpart_account(
         BankTxnDirection::Outflow => {
             if norm.contains("komisyon")
                 || norm.contains("eft ucreti")
+                || norm.contains("eft masrafi")
                 || norm.contains("havale masrafi")
                 || has_word(&norm, "faiz")
             {
