@@ -1,7 +1,9 @@
 pub mod depreciation;
 pub mod rounding;
+pub mod single_entry;
 pub mod voucher;
 
+use muhasip_domain::BookType;
 use rust_decimal::Decimal;
 use thiserror::Error;
 
@@ -9,12 +11,16 @@ pub use depreciation::{
     calculate_depreciation_schedule, AnnualDepreciationRow, FixedAssetInput, OtvKdvElection,
 };
 pub use rounding::{round2, split_ratio_try};
+pub use single_entry::{
+    build_single_entry_records, summarize_single_entry_period, DefterBeyanCategory,
+    SingleEntryKind, SingleEntryOutcome, SingleEntryPeriodSummary, SingleEntryRecord,
+};
 pub use voucher::{
     build_tdhp_voucher, verify_voucher_balance, ApprovalStatus, CounterpartyAccounts, JournalEntry,
     JournalLine,
 };
 
-/// Errors produced by TDHP voucher construction, balance verification, and depreciation calculation.
+/// Errors produced by TDHP voucher construction, single-entry booking, balance verification, and depreciation calculation.
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum LedgerError {
     #[error("real journal lines are unbalanced: debit={debit}, credit={credit}")]
@@ -37,4 +43,7 @@ pub enum LedgerError {
 
     #[error("invalid fixed asset input: {0}")]
     InvalidAsset(String),
+
+    #[error("book type {0:?} is not supported by this ledger engine")]
+    UnsupportedBookType(BookType),
 }
