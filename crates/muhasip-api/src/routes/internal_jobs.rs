@@ -109,13 +109,19 @@ pub async fn download_job_blob(
 
 /// `POST /internal/jobs/{job_id}/complete`
 ///
-/// Verifies lease fencing on `(job_id, lease_token)`, marks the job completed, and moves
-/// the backing document status to `needs_review`.
+/// Verifies lease fencing on `(job_id, lease_token)`, marks the job completed, moves
+/// the backing document status to `needs_review`, and automatically generates a balanced
+/// Draft voucher (or single-entry record) when the result contains extracted receipt lines.
 pub async fn complete_job(
     State(state): State<AppState>,
     Path(job_id): Path<Uuid>,
     Json(req): Json<CompleteJobRequest>,
 ) -> Result<Json<CompletedJobSummary>, ApiError> {
-    let summary = state.complete_job(job_id, &req.lease_token, req.confidence, req.result)?;
+    let summary = state.complete_job_and_generate_voucher(
+        job_id,
+        &req.lease_token,
+        req.confidence,
+        req.result,
+    )?;
     Ok(Json(summary))
 }

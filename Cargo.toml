@@ -32,6 +32,7 @@ tracing-subscriber = "0.3"
 aes-gcm = "0.10"
 rand = "0.8"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "tls-rustls", "uuid", "chrono", "rust_decimal", "json", "macros"] }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 hmac = "0.12"
 argon2 = "0.5"
+base64 = "0.22"

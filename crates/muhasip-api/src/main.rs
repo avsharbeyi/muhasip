@@ -3,7 +3,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use muhasip_api::{
-    build_router, AppState, LocalFsStorage, ObjectStorage, S3MinioConfig, S3MinioStorage, TenantDb,
+    build_router, spawn_ollama_worker, AppState, LocalFsStorage, ObjectStorage, OllamaOcrConfig,
+    S3MinioConfig, S3MinioStorage, TenantDb,
 };
 use tokio::net::TcpListener;
 
@@ -83,6 +84,17 @@ async fn main() {
             base_state
         }
     };
+
+    if let Some(ollama_cfg) = OllamaOcrConfig::from_env() {
+        tracing::info!(
+            "starting built-in Ollama OCR worker (base_url={}, vision_model={}, text_model={}, poll_interval_ms={})",
+            ollama_cfg.base_url,
+            ollama_cfg.vision_model,
+            ollama_cfg.text_model,
+            ollama_cfg.poll_interval_ms
+        );
+        let _ollama_handle = spawn_ollama_worker(state.clone(), ollama_cfg);
+    }
 
     let app = build_router(state);
 

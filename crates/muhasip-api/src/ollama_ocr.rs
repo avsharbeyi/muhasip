@@ -1,0 +1,438 @@
+use std::time::Duration;
+
+use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+use base64::Engine as _;
+use chrono::{NaiveDate, Utc};
+use muhasip_domain::{
+    DocumentDirection, DocumentType, InvoiceLifecycleStatus, NormalizedDocument, NormalizedLine,
+    PaymentMethod,
+};
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use uuid::Uuid;
+
+use crate::state::AppState;
+
+const DEFAULT_VISION_MODEL: &str = "gemma4:e4b";
+const DEFAULT_TEXT_MODEL: &str = "smmm-gemma:fast";
+const DEFAULT_POLL_INTERVAL_MS: u64 = 1500;
+const MAX_TEXT_CHARS: usize = 16_000;
+
+const TURKISH_ACCOUNTING_SYSTEM_PROMPT: &str = "\
+Sen Türkiye VUK ve Tek Düzen Hesap Planı (TDHP) konusunda uzman bir muhasebe belge çıkarım motorusun. \
+Verilen fiş veya faturadan yalnızca geçerli JSON döndür. Markdown açıklama ekleme. \
+Tutarları ondalık sayı (ör. 1000.00), KDV oranını ondalık (ör. 0.20, 0.10, 0.01), tarihi YYYY-MM-DD formatında ver. \
+Akaryakıt, otopark, bakım, binek araç gideri ise is_passenger_car_related: true yap. \
+Şema: {\"doc_no\": string|null, \"document_date\": \"YYYY-MM-DD\"|null, \"counterparty_vkn\": string|null, \
+\"counterparty_name\": string|null, \"currency\": \"TRY\", \"payment_method\": \"cash\"|\"open_account\"|\"company_card\"|\"bank\", \
+\"total_payable\": number|null, \"lines\": [{\"description\": string, \"net_amount\": number, \"vat_rate\": number, \
+\"vat_amount\": number, \"is_passenger_car_related\": boolean}]}";
+
+/// Configuration for the built-in native Rust Ollama Vision/Text OCR worker.
+#[derive(Debug, Clone)]
+pub struct OllamaOcrConfig {
+    pub base_url: String,
+    pub vision_model: String,
+    pub text_model: String,
+    pub poll_interval_ms: u64,
+}
+
+impl OllamaOcrConfig {
+    /// Loads [`OllamaOcrConfig`] from environment variables.
+    ///
+    /// Returns `None` when `OLLAMA_BASE_URL` is unset or blank so the built-in worker
+    /// stays disabled unless explicitly configured.
+    pub fn from_env() -> Option<Self> {
+        let base_url = std::env::var("OLLAMA_BASE_URL")
+            .ok()
+            .map(|v| v.trim().trim_end_matches('/').to_string())
+            .filter(|v| !v.is_empty())?;
+
+        let vision_model = std::env::var("OLLAMA_VISION_MODEL")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| DEFAULT_VISION_MODEL.to_string());
+
+        let text_model = std::env::var("OLLAMA_TEXT_MODEL")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| DEFAULT_TEXT_MODEL.to_string());
+
+        let poll_interval_ms = std::env::var("OLLAMA_POLL_INTERVAL_MS")
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .filter(|&ms| ms > 0)
+            .unwrap_or(DEFAULT_POLL_INTERVAL_MS);
+
+        Some(Self {
+            base_url,
+            vision_model,
+            text_model,
+            poll_interval_ms,
+        })
+    }
+}
+
+/// Single line item extracted from a Turkish receipt or invoice by Ollama Vision/Text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtractedLineJson {
+    pub description: String,
+    pub net_amount: Decimal,
+    pub vat_rate: Decimal,
+    pub vat_amount: Decimal,
+    #[serde(default)]
+    pub is_passenger_car_related: Option<bool>,
+}
+
+/// Structured Turkish receipt/invoice payload returned by Ollama Vision/Text OCR.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtractedReceiptJson {
+    #[serde(default)]
+    pub doc_no: Option<String>,
+    #[serde(default)]
+    pub document_date: Option<String>,
+    #[serde(default)]
+    pub counterparty_vkn: Option<String>,
+    #[serde(default)]
+    pub counterparty_name: Option<String>,
+    #[serde(default)]
+    pub currency: Option<String>,
+    #[serde(default)]
+    pub payment_method: Option<String>,
+    #[serde(default)]
+    pub total_payable: Option<Decimal>,
+    #[serde(default)]
+    pub lines: Vec<ExtractedLineJson>,
+}
+
+/// Strips optional Markdown code fences (`` ```json ... ``` ``) and parses [`ExtractedReceiptJson`].
+pub fn parse_ollama_json_payload(raw: &str) -> Result<ExtractedReceiptJson, String> {
+    let trimmed = raw.trim();
+    let cleaned = strip_markdown_fences(trimmed);
+    serde_json::from_str::<ExtractedReceiptJson>(cleaned)
+        .map_err(|e| format!("failed to parse Ollama receipt JSON: {e}"))
+}
+
+fn strip_markdown_fences(input: &str) -> &str {
+    let trimmed = input.trim();
+    if let Some(after_open) = trimmed.strip_prefix("```") {
+        let after_lang = match after_open.find('\n') {
+            Some(idx) => &after_open[idx + 1..],
+            None => after_open,
+        };
+        let without_close = after_lang
+            .trim_end()
+            .strip_suffix("```")
+            .unwrap_or(after_lang);
+        return without_close.trim();
+    }
+    trimmed
+}
+
+/// Converts an [`ExtractedReceiptJson`] into a domain [`NormalizedDocument`].
+pub fn extracted_to_normalized_document(
+    doc_id: Uuid,
+    extracted: &ExtractedReceiptJson,
+) -> NormalizedDocument {
+    let document_date = extracted
+        .document_date
+        .as_deref()
+        .and_then(parse_turkish_or_iso_date)
+        .unwrap_or_else(|| Utc::now().date_naive());
+
+    let currency = extracted
+        .currency
+        .as_deref()
+        .map(|c| c.trim().to_ascii_uppercase())
+        .filter(|c| !c.is_empty())
+        .unwrap_or_else(|| "TRY".to_string());
+
+    let payment_method = parse_payment_method(extracted.payment_method.as_deref());
+
+    let mut computed_total = Decimal::ZERO;
+    let lines: Vec<NormalizedLine> = extracted
+        .lines
+        .iter()
+        .enumerate()
+        .map(|(idx, line)| {
+            let normalized_vat_rate = if line.vat_rate > Decimal::ONE {
+                line.vat_rate / Decimal::from(100)
+            } else {
+                line.vat_rate
+            };
+            computed_total += line.net_amount + line.vat_amount;
+            NormalizedLine {
+                line_no: (idx + 1) as u32,
+                description: line.description.trim().to_string(),
+                quantity: Decimal::ONE,
+                unit_price: line.net_amount,
+                line_extension_amount: line.net_amount,
+                vat_rate: normalized_vat_rate,
+                vat_amount: line.vat_amount,
+                tevkifat_ratio: None,
+                tevkifat_amount: Decimal::ZERO,
+                otv_amount: Decimal::ZERO,
+                is_passenger_car_related: line.is_passenger_car_related.unwrap_or(false),
+            }
+        })
+        .collect();
+
+    let total_payable = extracted
+        .total_payable
+        .filter(|&v| v > Decimal::ZERO)
+        .unwrap_or(computed_total);
+
+    NormalizedDocument {
+        id: doc_id,
+        ettn: None,
+        doc_no: extracted
+            .doc_no
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string),
+        doc_type: DocumentType::OkcReceipt,
+        document_date,
+        direction: DocumentDirection::Purchase,
+        lifecycle_status: InvoiceLifecycleStatus::Active,
+        payment_method,
+        currency,
+        fx_rate: None,
+        counterparty_vkn: extracted
+            .counterparty_vkn
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string),
+        counterparty_name: extracted
+            .counterparty_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string),
+        lines,
+        total_payable,
+    }
+}
+
+fn parse_turkish_or_iso_date(raw: &str) -> Option<NaiveDate> {
+    let trimmed = raw.trim();
+    NaiveDate::parse_from_str(trimmed, "%Y-%m-%d")
+        .or_else(|_| NaiveDate::parse_from_str(trimmed, "%d.%m.%Y"))
+        .or_else(|_| NaiveDate::parse_from_str(trimmed, "%d/%m/%Y"))
+        .ok()
+}
+
+fn parse_payment_method(raw: Option<&str>) -> PaymentMethod {
+    let Some(val) = raw else {
+        return PaymentMethod::Cash;
+    };
+    match val.trim().to_ascii_lowercase().as_str() {
+        "open_account" | "openaccount" | "vadeli" | "acik_hesap" | "açık hesap" | "cari" => {
+            PaymentMethod::OpenAccount
+        }
+        "company_card" | "companycard" | "kredi_karti" | "kredi kartı" | "kart" => {
+            PaymentMethod::CompanyCard
+        }
+        "bank" | "banka" | "havale" | "eft" => PaymentMethod::Bank,
+        "partner_account" | "ortaklar" => PaymentMethod::PartnerAccount,
+        _ => PaymentMethod::Cash,
+    }
+}
+
+fn file_extension_lower(filename: &str) -> String {
+    filename
+        .rsplit('.')
+        .next()
+        .map(|ext| ext.trim().to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+fn decode_text_fallback(bytes: &[u8]) -> String {
+    let decoded = match std::str::from_utf8(bytes) {
+        Ok(utf8) => utf8.to_string(),
+        Err(_) => {
+            let (cow, _, _) = encoding_rs::WINDOWS_1254.decode(bytes);
+            cow.into_owned()
+        }
+    };
+
+    let filtered: String = decoded
+        .chars()
+        .filter(|&c| !c.is_control() || matches!(c, '\n' | '\r' | '\t'))
+        .take(MAX_TEXT_CHARS)
+        .collect();
+    filtered
+}
+
+/// Calls a local or LAN Ollama server (`/api/chat`) to extract structured Turkish receipt data.
+///
+/// Uses `cfg.vision_model` with base64-encoded image attachments for `.jpg`/`.jpeg`/`.png`/`.webp`,
+/// and `cfg.text_model` with UTF-8/CP1254 text decoding for `.txt`/`.pdf` documents.
+pub async fn call_ollama_extract(
+    client: &reqwest::Client,
+    cfg: &OllamaOcrConfig,
+    file_bytes: &[u8],
+    filename: &str,
+    company_nace: &str,
+) -> Result<ExtractedReceiptJson, String> {
+    let endpoint = format!("{}/api/chat", cfg.base_url.trim_end_matches('/'));
+    let ext = file_extension_lower(filename);
+    let is_image = matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp");
+
+    let request_body = if is_image {
+        let encoded_image = BASE64_STANDARD.encode(file_bytes);
+        let user_prompt = format!(
+            "Dosya adı: {filename}\nŞirket NACE kodu: {company_nace}\n\
+             Görseldeki Türkçe ÖKC fişi veya faturanın tarih, fiş/fatura no, satıcı VKN, \
+             satıcı unvanı, ödeme şekli, genel toplam ve kalem detaylarını (KDV hariç net tutar, \
+             KDV oranı, KDV tutarı, binek araç gideri mi) JSON olarak çıkar."
+        );
+        json!({
+            "model": cfg.vision_model,
+            "stream": false,
+            "format": "json",
+            "messages": [
+                { "role": "system", "content": TURKISH_ACCOUNTING_SYSTEM_PROMPT },
+                { "role": "user", "content": user_prompt, "images": [encoded_image] }
+            ]
+        })
+    } else {
+        let text_content = decode_text_fallback(file_bytes);
+        let user_prompt = format!(
+            "Dosya adı: {filename}\nŞirket NACE kodu: {company_nace}\n\
+             Aşağıdaki Türkçe belge metninden fiş/fatura bilgilerini ve kalemlerini JSON olarak çıkar:\n\n\
+             {text_content}"
+        );
+        json!({
+            "model": cfg.text_model,
+            "stream": false,
+            "format": "json",
+            "messages": [
+                { "role": "system", "content": TURKISH_ACCOUNTING_SYSTEM_PROMPT },
+                { "role": "user", "content": user_prompt }
+            ]
+        })
+    };
+
+    let response = client
+        .post(&endpoint)
+        .json(&request_body)
+        .send()
+        .await
+        .map_err(|e| format!("Ollama HTTP request to {endpoint} failed: {e}"))?;
+
+    let status = response.status();
+    if !status.is_success() {
+        let err_body = response.text().await.unwrap_or_default();
+        return Err(format!("Ollama returned HTTP {status}: {err_body}"));
+    }
+
+    let body: serde_json::Value = response
+        .json()
+        .await
+        .map_err(|e| format!("failed to decode Ollama response JSON: {e}"))?;
+
+    let content = body
+        .get("message")
+        .and_then(|m| m.get("content"))
+        .and_then(|c| c.as_str())
+        .ok_or_else(|| "Ollama response missing message.content string".to_string())?;
+
+    parse_ollama_json_payload(content)
+}
+
+/// Spawns the built-in background Tokio loop that leases `ocr_extract` jobs and processes them
+/// via Ollama Vision/Text, automatically bridging extracted receipts into balanced Draft vouchers.
+pub fn spawn_ollama_worker(state: AppState, cfg: OllamaOcrConfig) -> tokio::task::JoinHandle<()> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(120))
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new());
+
+    let poll_interval = Duration::from_millis(cfg.poll_interval_ms.max(100));
+
+    tokio::spawn(async move {
+        loop {
+            let Some(job) = state.lease_next_job("ollama-local", 300) else {
+                tokio::time::sleep(poll_interval).await;
+                continue;
+            };
+
+            let storage_key = match state.resolve_leased_blob_key(job.job_id, &job.lease_token) {
+                Ok(key) => key,
+                Err(err) => {
+                    tracing::warn!(
+                        job_id = %job.job_id,
+                        "ollama worker failed to resolve blob key: {err}"
+                    );
+                    tokio::time::sleep(poll_interval).await;
+                    continue;
+                }
+            };
+
+            let file_bytes = match state.storage.get_object(&storage_key) {
+                Ok(bytes) => bytes,
+                Err(err) => {
+                    tracing::warn!(
+                        job_id = %job.job_id,
+                        storage_key = %storage_key,
+                        "ollama worker failed to read blob from storage: {err}"
+                    );
+                    tokio::time::sleep(poll_interval).await;
+                    continue;
+                }
+            };
+
+            let filename = job
+                .payload
+                .get("filename")
+                .and_then(|v| v.as_str())
+                .unwrap_or("receipt.jpg");
+
+            match call_ollama_extract(&client, &cfg, &file_bytes, filename, &job.company_nace).await
+            {
+                Ok(extracted) => match serde_json::to_value(&extracted) {
+                    Ok(result_value) => {
+                        let confidence = Decimal::new(85, 2);
+                        if let Err(err) = state.complete_job_and_generate_voucher(
+                            job.job_id,
+                            &job.lease_token,
+                            confidence,
+                            result_value,
+                        ) {
+                            tracing::warn!(
+                                job_id = %job.job_id,
+                                "ollama worker failed to complete job and generate voucher: {err}"
+                            );
+                        } else {
+                            tracing::info!(
+                                job_id = %job.job_id,
+                                filename = %filename,
+                                lines = extracted.lines.len(),
+                                "ollama worker completed OCR extraction and generated draft voucher"
+                            );
+                        }
+                    }
+                    Err(err) => {
+                        tracing::warn!(
+                            job_id = %job.job_id,
+                            "ollama worker failed to serialize extracted receipt: {err}"
+                        );
+                    }
+                },
+                Err(err) => {
+                    tracing::warn!(
+                        job_id = %job.job_id,
+                        filename = %filename,
+                        "ollama OCR extraction failed: {err}"
+                    );
+                    tokio::time::sleep(poll_interval).await;
+                }
+            }
+        }
+    })
+}
