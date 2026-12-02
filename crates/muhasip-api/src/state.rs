@@ -1,5 +1,6 @@
 use std::collections::HashMap;
-use std::path::Path;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use axum::http::StatusCode;
@@ -19,6 +20,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::auth::{hash_password, JwtService, Role};
+use crate::db::TenantDb;
 use crate::storage::{InMemoryStorage, ObjectStorage};
 use crate::vault::EncryptedSecret;
 
@@ -117,7 +119,7 @@ pub struct TenantRecord {
 }
 
 /// Tenant user record.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UserRecord {
     pub id: Uuid,
     pub tenant_id: Uuid,
@@ -222,7 +224,7 @@ pub struct CompletedJobSummary {
 }
 
 /// Export batch record storing exported entry references for delta-only Luca exports.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExportBatchRecord {
     pub id: Uuid,
     pub tenant_id: Uuid,
@@ -245,7 +247,7 @@ pub struct AuditLogEntry {
 }
 
 /// Encrypted portal credential stored in the SMMM vault (AES-256-GCM at rest; never plaintext).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VaultEntryRecord {
     pub id: Uuid,
     pub tenant_id: Uuid,
@@ -298,27 +300,151 @@ pub fn default_mega_vendor_vkns() -> Vec<String> {
     ]
 }
 
-/// In-memory tenant-scoped store ready to be swapped for PostgreSQL/RLS repository.
-#[derive(Debug, Default)]
+mod tuple_uuid_map {
+    use std::collections::HashMap;
+
+    use serde::de::Error as _;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use uuid::Uuid;
+
+    pub fn serialize<S, V>(map: &HashMap<(Uuid, Uuid), V>, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+        V: Serialize,
+    {
+        let string_map: HashMap<String, &V> = map
+            .iter()
+            .map(|((a, b), v)| (format!("{a}:{b}"), v))
+            .collect();
+        string_map.serialize(serializer)
+    }
+
+    pub fn deserialize<'de, D, V>(deserializer: D) -> Result<HashMap<(Uuid, Uuid), V>, D::Error>
+    where
+        D: Deserializer<'de>,
+        V: Deserialize<'de>,
+    {
+        let string_map = HashMap::<String, V>::deserialize(deserializer)?;
+        let mut out = HashMap::with_capacity(string_map.len());
+        for (k, v) in string_map {
+            let (a_str, b_str) = k
+                .split_once(':')
+                .ok_or_else(|| D::Error::custom(format!("invalid composite uuid key: {k}")))?;
+            let a = Uuid::parse_str(a_str).map_err(D::Error::custom)?;
+            let b = Uuid::parse_str(b_str).map_err(D::Error::custom)?;
+            out.insert((a, b), v);
+        }
+        Ok(out)
+    }
+}
+
+/// In-memory tenant-scoped store ready to be swapped for PostgreSQL/RLS repository
+/// and crash-safe serializable to local JSON (`data/state.json`).
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub struct TenantStore {
+    #[serde(default)]
     pub tenants: HashMap<Uuid, TenantRecord>,
+    #[serde(default)]
     pub users_by_email: HashMap<String, UserRecord>,
+    #[serde(default)]
     pub companies: HashMap<Uuid, CompanyRecord>,
+    #[serde(default, with = "tuple_uuid_map")]
     pub accounts: HashMap<(Uuid, Uuid), Vec<CompanyAccount>>,
+    #[serde(default, with = "tuple_uuid_map")]
     pub document_files: HashMap<(Uuid, Uuid), Vec<DocumentFileRecord>>,
+    #[serde(default, with = "tuple_uuid_map")]
     pub documents: HashMap<(Uuid, Uuid), Vec<DocumentRecord>>,
+    #[serde(default, with = "tuple_uuid_map")]
     pub extraction_jobs: HashMap<(Uuid, Uuid), Vec<ExtractionJobRecord>>,
+    #[serde(default, with = "tuple_uuid_map")]
     pub memory_stores: HashMap<(Uuid, Uuid), MemoryStore>,
+    #[serde(default, with = "tuple_uuid_map")]
     pub vouchers: HashMap<(Uuid, Uuid), Vec<JournalEntry>>,
+    #[serde(default)]
     pub single_entry_records: HashMap<Uuid, Vec<SingleEntryRecord>>,
+    #[serde(default, with = "tuple_uuid_map")]
     pub export_batches: HashMap<(Uuid, Uuid), Vec<ExportBatchRecord>>,
+    #[serde(default)]
     pub audit_logs: HashMap<Uuid, Vec<AuditLogEntry>>,
+    #[serde(default, with = "tuple_uuid_map")]
     pub vault_entries: HashMap<(Uuid, Uuid), Vec<VaultEntryRecord>>,
+    #[serde(default, with = "tuple_uuid_map")]
     pub e_notifications: HashMap<(Uuid, Uuid), Vec<ENotificationRecord>>,
+    #[serde(default, with = "tuple_uuid_map")]
     pub opening_balances: HashMap<(Uuid, Uuid), Vec<OpeningBalance>>,
 }
 
 impl TenantStore {
+    /// Atomically persists the entire tenant store to `path` via a sibling `.tmp` file +
+    /// `sync_all()` + rename so a mid-write crash can never corrupt `data/state.json`.
+    pub fn save_to_file(&self, path: impl AsRef<Path>) -> Result<(), ApiError> {
+        let path = path.as_ref();
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent).map_err(|e| {
+                    ApiError::Internal(format!(
+                        "failed to create state directory {}: {e}",
+                        parent.display()
+                    ))
+                })?;
+            }
+        }
+
+        let payload = serde_json::to_vec_pretty(self)
+            .map_err(|e| ApiError::Internal(format!("failed to serialize state snapshot: {e}")))?;
+
+        let tmp_name = format!(
+            "{}.{}.tmp",
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("state.json"),
+            Uuid::new_v4()
+        );
+        let tmp_path = match path.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => parent.join(tmp_name),
+            _ => PathBuf::from(tmp_name),
+        };
+
+        let write_result = (|| -> std::io::Result<()> {
+            let mut file = std::fs::File::create(&tmp_path)?;
+            file.write_all(&payload)?;
+            file.sync_all()?;
+            Ok(())
+        })();
+
+        if let Err(e) = write_result {
+            let _ = std::fs::remove_file(&tmp_path);
+            return Err(ApiError::Internal(format!(
+                "failed to write temp state snapshot {}: {e}",
+                tmp_path.display()
+            )));
+        }
+
+        if let Err(e) = std::fs::rename(&tmp_path, path) {
+            let _ = std::fs::remove_file(&tmp_path);
+            return Err(ApiError::Internal(format!(
+                "failed to atomically replace state file {}: {e}",
+                path.display()
+            )));
+        }
+
+        Ok(())
+    }
+
+    /// Loads a previously persisted [`TenantStore`] snapshot from `path`.
+    pub fn load_from_file(path: impl AsRef<Path>) -> Result<Self, ApiError> {
+        let path = path.as_ref();
+        let bytes = std::fs::read(path).map_err(|e| {
+            ApiError::Internal(format!("failed to read state file {}: {e}", path.display()))
+        })?;
+        serde_json::from_slice(&bytes).map_err(|e| {
+            ApiError::Internal(format!(
+                "failed to deserialize state file {}: {e}",
+                path.display()
+            ))
+        })
+    }
+
     /// Appends a non-PII audit log entry under `tenant_id`.
     pub fn append_audit_log(
         &mut self,
@@ -350,6 +476,8 @@ pub struct AppState {
     pub rule_engine: Arc<RuleEngine>,
     pub storage: Arc<dyn ObjectStorage>,
     pub store: Arc<RwLock<TenantStore>>,
+    pub db: Option<TenantDb>,
+    pub state_file: Option<PathBuf>,
 }
 
 impl AppState {
@@ -361,21 +489,7 @@ impl AppState {
 
     /// Builds a demo-seeded `AppState` backed by a custom [`ObjectStorage`] implementation.
     pub fn with_demo_seed_and_storage(storage: Arc<dyn ObjectStorage>) -> Self {
-        let secret = std::env::var("JWT_SECRET")
-            .unwrap_or_else(|_| "muhasip-dev-jwt-secret-change-in-prod".to_string());
-        let worker_token = std::env::var("WORKER_TOKEN")
-            .unwrap_or_else(|_| "muhasip-dev-worker-token-change-in-prod".to_string());
-        let tax_params = Arc::new(load_tax_params_with_fallback());
-        let rule_engine = Arc::new(RuleEngine::new(load_nace_rules_with_fallback()));
-
-        let state = Self {
-            jwt: JwtService::new(secret),
-            worker_token,
-            tax_params,
-            rule_engine,
-            storage,
-            store: Arc::new(RwLock::new(TenantStore::default())),
-        };
+        let state = Self::from_store_and_storage(TenantStore::default(), storage, None);
 
         let demo_tenant_id = Uuid::from_u128(0x00000000_0000_4000_8000_000000000001);
         state.register_tenant_with_id(demo_tenant_id, "Demo SMMM Ofisi", PlanTier::Ofis30);
@@ -387,6 +501,68 @@ impl AppState {
         );
 
         state
+    }
+
+    /// Loads `TenantStore` from `path` if it exists; otherwise seeds the demo SMMM office
+    /// and immediately writes the initial crash-safe snapshot to `path`.
+    pub fn load_or_seed_from_file(
+        path: impl AsRef<Path>,
+        storage: Arc<dyn ObjectStorage>,
+    ) -> Result<Self, ApiError> {
+        let path_buf = path.as_ref().to_path_buf();
+        if path_buf.is_file() {
+            let store = TenantStore::load_from_file(&path_buf)?;
+            Ok(Self::from_store_and_storage(store, storage, Some(path_buf)))
+        } else {
+            let state = Self::with_demo_seed_and_storage(storage).with_state_file(path_buf);
+            state.persist_snapshot()?;
+            Ok(state)
+        }
+    }
+
+    fn from_store_and_storage(
+        store: TenantStore,
+        storage: Arc<dyn ObjectStorage>,
+        state_file: Option<PathBuf>,
+    ) -> Self {
+        let secret = std::env::var("JWT_SECRET")
+            .unwrap_or_else(|_| "muhasip-dev-jwt-secret-change-in-prod".to_string());
+        let worker_token = std::env::var("WORKER_TOKEN")
+            .unwrap_or_else(|_| "muhasip-dev-worker-token-change-in-prod".to_string());
+        let tax_params = Arc::new(load_tax_params_with_fallback());
+        let rule_engine = Arc::new(RuleEngine::new(load_nace_rules_with_fallback()));
+
+        Self {
+            jwt: JwtService::new(secret),
+            worker_token,
+            tax_params,
+            rule_engine,
+            storage,
+            store: Arc::new(RwLock::new(store)),
+            db: None,
+            state_file,
+        }
+    }
+
+    /// Attaches a PostgreSQL 16 [`TenantDb`] pool to this `AppState`.
+    pub fn with_db(mut self, db: TenantDb) -> Self {
+        self.db = Some(db);
+        self
+    }
+
+    /// Configures a local snapshot path (`data/state.json`) for crash-safe persistence.
+    pub fn with_state_file(mut self, path: PathBuf) -> Self {
+        self.state_file = Some(path);
+        self
+    }
+
+    /// Persists the current in-memory [`TenantStore`] atomically to `state_file` if configured.
+    pub fn persist_snapshot(&self) -> Result<(), ApiError> {
+        let Some(path) = &self.state_file else {
+            return Ok(());
+        };
+        let store = self.store.read().expect("tenant store lock poisoned");
+        store.save_to_file(path)
     }
 
     /// Registers a new tenant office and returns its generated UUID.

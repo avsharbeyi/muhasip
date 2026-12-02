@@ -24,7 +24,7 @@ pub struct ClassificationMemoryRule {
 }
 
 /// In-memory store for company classification rules with mega-vendor VknOnly protection.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MemoryStore {
     mega_vendor_vkns: HashSet<String>,
     rules: Vec<ClassificationMemoryRule>,

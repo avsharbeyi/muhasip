@@ -4,6 +4,7 @@ use encoding_rs::WINDOWS_1254;
 use muhasip_ledger::JournalEntry;
 use rust_decimal::prelude::ToPrimitive;
 use rust_xlsxwriter::{Format, Workbook};
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::ExportError;
@@ -20,7 +21,7 @@ const LUCA_HEADERS: [&str; 8] = [
 ];
 
 /// Reference to a journal entry version that has been exported.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExportedEntryRef {
     pub journal_entry_id: Uuid,
     pub entry_version: u32,

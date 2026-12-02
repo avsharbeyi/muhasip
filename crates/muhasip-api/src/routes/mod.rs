@@ -6,8 +6,10 @@ pub mod phase2;
 pub mod phase3;
 pub mod vouchers;
 
-use axum::extract::State;
-use axum::middleware;
+use axum::extract::{Request, State};
+use axum::http::Method;
+use axum::middleware::{self, Next};
+use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use muhasip_billing::{PlanLimits, TenantUsage};
@@ -95,8 +97,27 @@ async fn billing_status(
     }))
 }
 
+async fn persist_on_mutation(
+    State(state): State<AppState>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let is_mutation = matches!(
+        *req.method(),
+        Method::POST | Method::PUT | Method::PATCH | Method::DELETE
+    );
+    let response = next.run(req).await;
+    if is_mutation && response.status().is_success() {
+        if let Err(err) = state.persist_snapshot() {
+            tracing::warn!("failed to persist local state snapshot: {err}");
+        }
+    }
+    response
+}
+
 /// Builds the complete `muhasip-api` Axum router with CORS and tracing middleware.
 pub fn build_router(state: AppState) -> Router {
+    let persist_layer = middleware::from_fn_with_state(state.clone(), persist_on_mutation);
     let internal_routes = Router::new()
         .route("/internal/jobs/lease", post(internal_jobs::lease_job))
         .route(
@@ -207,6 +228,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/api/v1/audit-logs", get(vouchers::list_audit_logs))
         .merge(internal_routes)
+        .layer(persist_layer)
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
         .with_state(state)

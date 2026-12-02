@@ -2,6 +2,7 @@ use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 use rand::rngs::OsRng;
 use rand::RngCore;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
@@ -23,7 +24,7 @@ pub enum VaultError {
 /// AES-256-GCM encrypted secret payload (96-bit random nonce + authenticated ciphertext).
 ///
 /// Never holds plaintext credentials at rest.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EncryptedSecret {
     pub nonce: [u8; 12],
     pub ciphertext: Vec<u8>,
