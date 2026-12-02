@@ -9,7 +9,7 @@ use chrono::{DateTime, Duration, NaiveDate, Utc};
 use muhasip_billing::{PlanTier, TenantUsage};
 use muhasip_domain::{CompanyAccount, CompanyProfile, NormalizedDocument};
 use muhasip_export::{ExportedEntryRef, PreFlightIssue, PreFlightSeverity};
-use muhasip_ledger::{JournalEntry, SingleEntryRecord};
+use muhasip_ledger::{JournalEntry, OpeningBalance, SingleEntryRecord};
 use muhasip_rules::{MemoryStore, NaceRuleSet, RuleEngine};
 use muhasip_tax_params::{TaxParamRegistry, TaxParameters};
 use rust_decimal::Decimal;
@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use crate::auth::{hash_password, JwtService, Role};
 use crate::storage::{InMemoryStorage, ObjectStorage};
+use crate::vault::EncryptedSecret;
 
 /// Serializable DTO for a Phase 1 Pre-Flight validation issue returned on HTTP 422.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -232,7 +233,7 @@ pub struct ExportBatchRecord {
     pub created_at: DateTime<Utc>,
 }
 
-/// Non-PII audit log entry tracking SMMM approval, reopen, memory, and export actions.
+/// Non-PII audit log entry tracking SMMM approval, reopen, memory, vault reveal, and export actions.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuditLogEntry {
     pub id: Uuid,
@@ -240,6 +241,46 @@ pub struct AuditLogEntry {
     pub actor_user_id: Uuid,
     pub action: String,
     pub entity_id: Uuid,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Encrypted portal credential stored in the SMMM vault (AES-256-GCM at rest; never plaintext).
+#[derive(Debug, Clone)]
+pub struct VaultEntryRecord {
+    pub id: Uuid,
+    pub tenant_id: Uuid,
+    pub company_id: Uuid,
+    pub label: String,
+    pub portal_type: String,
+    pub username: String,
+    pub encrypted_secret: EncryptedSecret,
+    pub expires_at: Option<NaiveDate>,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Processing status of a Turkish E-Tebligat (electronic tax/official notification).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ENotificationStatus {
+    #[default]
+    Unread,
+    Read,
+    Actioned,
+}
+
+/// Statutory E-Tebligat record tracking VUK md. 107/A 5-day deemed service and 30-day objection deadline.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ENotificationRecord {
+    pub id: Uuid,
+    pub tenant_id: Uuid,
+    pub company_id: Uuid,
+    pub sender: String,
+    pub subject: String,
+    pub reference_no: Option<String>,
+    pub sent_date: NaiveDate,
+    pub deemed_served_date: NaiveDate,
+    pub objection_deadline: NaiveDate,
+    pub status: ENotificationStatus,
     pub created_at: DateTime<Utc>,
 }
 
@@ -272,6 +313,9 @@ pub struct TenantStore {
     pub single_entry_records: HashMap<Uuid, Vec<SingleEntryRecord>>,
     pub export_batches: HashMap<(Uuid, Uuid), Vec<ExportBatchRecord>>,
     pub audit_logs: HashMap<Uuid, Vec<AuditLogEntry>>,
+    pub vault_entries: HashMap<(Uuid, Uuid), Vec<VaultEntryRecord>>,
+    pub e_notifications: HashMap<(Uuid, Uuid), Vec<ENotificationRecord>>,
+    pub opening_balances: HashMap<(Uuid, Uuid), Vec<OpeningBalance>>,
 }
 
 impl TenantStore {

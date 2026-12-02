@@ -27,6 +27,8 @@ hex.workspace = true
 jsonwebtoken.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+aes-gcm.workspace = true
+rand.workspace = true
 
 [dev-dependencies]
 tower.workspace = true

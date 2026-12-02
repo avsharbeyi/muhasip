@@ -2,6 +2,7 @@ pub mod auth;
 pub mod routes;
 pub mod state;
 pub mod storage;
+pub mod vault;
 
 pub use auth::{AuthContext, JwtService, Role};
 pub use routes::build_router;
