@@ -1,0 +1,113 @@
+pub mod companies;
+
+use axum::extract::State;
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use muhasip_billing::{PlanLimits, TenantUsage};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use tower_http::cors::CorsLayer;
+use tower_http::trace::TraceLayer;
+use uuid::Uuid;
+
+use crate::auth::{verify_password, AuthContext, Role};
+use crate::state::{ApiError, AppState};
+
+#[derive(Debug, Deserialize)]
+pub struct LoginRequest {
+    pub email: String,
+    pub password: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct LoginResponse {
+    pub token: String,
+    pub tenant_id: Uuid,
+    pub user_id: Uuid,
+    pub role: Role,
+}
+
+#[derive(Debug, Serialize)]
+pub struct BillingStatusResponse {
+    pub plan_limits: PlanLimits,
+    pub usage: TenantUsage,
+}
+
+async fn health() -> Json<Value> {
+    Json(json!({
+        "status": "ok",
+        "service": "muhasip-api"
+    }))
+}
+
+async fn login(
+    State(state): State<AppState>,
+    Json(req): Json<LoginRequest>,
+) -> Result<Json<LoginResponse>, ApiError> {
+    let email = req.email.trim().to_ascii_lowercase();
+    let user = {
+        let store = state.store.read().expect("tenant store lock poisoned");
+        store.users_by_email.get(&email).cloned()
+    }
+    .ok_or_else(|| ApiError::Unauthorized("invalid email or password".to_string()))?;
+
+    if !verify_password(&req.password, &user.password_hash) {
+        return Err(ApiError::Unauthorized(
+            "invalid email or password".to_string(),
+        ));
+    }
+
+    let ctx = AuthContext {
+        tenant_id: user.tenant_id,
+        user_id: user.id,
+        role: user.role,
+    };
+    let token = state.jwt.issue_token(&ctx)?;
+
+    Ok(Json(LoginResponse {
+        token,
+        tenant_id: user.tenant_id,
+        user_id: user.id,
+        role: user.role,
+    }))
+}
+
+async fn billing_status(
+    auth: AuthContext,
+    State(state): State<AppState>,
+) -> Result<Json<BillingStatusResponse>, ApiError> {
+    let store = state.store.read().expect("tenant store lock poisoned");
+    let tenant = store
+        .tenants
+        .get(&auth.tenant_id)
+        .ok_or_else(|| ApiError::NotFound("tenant not found".to_string()))?;
+
+    Ok(Json(BillingStatusResponse {
+        plan_limits: tenant.plan_tier.limits(),
+        usage: tenant.usage.clone(),
+    }))
+}
+
+/// Builds the complete `muhasip-api` Axum router with CORS and tracing middleware.
+pub fn build_router(state: AppState) -> Router {
+    Router::new()
+        .route("/health", get(health))
+        .route("/api/v1/auth/login", post(login))
+        .route("/api/v1/billing/status", get(billing_status))
+        .route(
+            "/api/v1/companies/from-vergi-levhasi",
+            post(companies::create_from_vergi_levhasi),
+        )
+        .route("/api/v1/companies", get(companies::list_companies))
+        .route(
+            "/api/v1/companies/{company_id}/accounts/import-luca",
+            post(companies::import_luca_accounts),
+        )
+        .route(
+            "/api/v1/companies/{company_id}/accounts",
+            get(companies::list_company_accounts),
+        )
+        .layer(CorsLayer::permissive())
+        .layer(TraceLayer::new_for_http())
+        .with_state(state)
+}
