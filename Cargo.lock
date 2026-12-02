@@ -358,6 +358,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "muhasip-billing"
+version = "0.1.0"
+dependencies = [
+ "rust_decimal",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
 name = "muhasip-domain"
 version = "0.1.0"
 dependencies = [
