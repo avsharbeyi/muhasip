@@ -94,6 +94,17 @@ impl RuleEngine {
                                 Decimal::new(90, 2),
                             )
                         })
+                })
+                .or_else(|| {
+                    if doc.direction == DocumentDirection::Sale {
+                        Some((
+                            "600".to_string(),
+                            ExpensePolicy::FullDeductible,
+                            Decimal::new(90, 2),
+                        ))
+                    } else {
+                        None
+                    }
                 });
 
             match matched {

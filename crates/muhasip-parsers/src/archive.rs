@@ -84,12 +84,42 @@ fn check_compression_ratio(
     Ok(())
 }
 
+const MAX_NESTED_ZIP_DEPTH: u8 = 2;
+
 /// Safely unpacks a ZIP archive in memory while enforcing path safety, file count,
 /// total extracted byte count, and compression ratio limits via bounded chunk reads.
+///
+/// Supports up to 2 levels of nested `.zip` archives (matching GİB e-Fatura / e-Arşiv
+/// `secili_faturalar.zip -> <ETTN>.zip -> <ETTN>.xml` bundles) while sharing the same
+/// global file-count and total-byte safety budgets.
 pub fn unpack_zip_safely(
     bytes: &[u8],
     limits: ZipLimits,
 ) -> Result<Vec<ExtractedArchiveFile>, ParserError> {
+    let mut extracted = Vec::new();
+    let mut total_bytes_read: u64 = 0;
+    let mut file_count: usize = 0;
+    unpack_zip_recursive(
+        bytes,
+        limits,
+        0,
+        "",
+        &mut extracted,
+        &mut total_bytes_read,
+        &mut file_count,
+    )?;
+    Ok(extracted)
+}
+
+fn unpack_zip_recursive(
+    bytes: &[u8],
+    limits: ZipLimits,
+    depth: u8,
+    prefix: &str,
+    extracted: &mut Vec<ExtractedArchiveFile>,
+    total_bytes_read: &mut u64,
+    file_count: &mut usize,
+) -> Result<(), ParserError> {
     let mut archive =
         ZipArchive::new(Cursor::new(bytes)).map_err(|e| ParserError::ArchiveCorrupt(e.to_string()))?;
 
@@ -101,9 +131,6 @@ pub fn unpack_zip_safely(
         )));
     }
 
-    let mut extracted = Vec::new();
-    let mut total_bytes_read: u64 = 0;
-    let mut file_count: usize = 0;
     let mut buf = [0u8; CHUNK_SIZE];
 
     for i in 0..archive.len() {
@@ -124,14 +151,6 @@ pub fn unpack_zip_safely(
             continue;
         }
 
-        file_count += 1;
-        if file_count > limits.max_files {
-            return Err(ParserError::ArchiveLimitExceeded(format!(
-                "file count exceeds limit {}",
-                limits.max_files
-            )));
-        }
-
         let compressed_size = entry.compressed_size();
         let mut file_bytes = Vec::new();
         let mut file_bytes_read: u64 = 0;
@@ -145,10 +164,10 @@ pub fn unpack_zip_safely(
             }
 
             let chunk_len = n as u64;
-            total_bytes_read = total_bytes_read.checked_add(chunk_len).ok_or_else(|| {
+            *total_bytes_read = total_bytes_read.checked_add(chunk_len).ok_or_else(|| {
                 ParserError::ArchiveLimitExceeded("total extracted bytes overflow".to_owned())
             })?;
-            if total_bytes_read > limits.max_total_bytes {
+            if *total_bytes_read > limits.max_total_bytes {
                 return Err(ParserError::ArchiveLimitExceeded(format!(
                     "total extracted bytes exceed limit {}",
                     limits.max_total_bytes
@@ -166,11 +185,38 @@ pub fn unpack_zip_safely(
             file_bytes.extend_from_slice(&buf[..n]);
         }
 
+        let full_path = if prefix.is_empty() {
+            name.clone()
+        } else {
+            format!("{prefix}/{name}")
+        };
+
+        if depth < MAX_NESTED_ZIP_DEPTH && name.to_ascii_lowercase().ends_with(".zip") {
+            unpack_zip_recursive(
+                &file_bytes,
+                limits,
+                depth + 1,
+                &full_path,
+                extracted,
+                total_bytes_read,
+                file_count,
+            )?;
+            continue;
+        }
+
+        *file_count += 1;
+        if *file_count > limits.max_files {
+            return Err(ParserError::ArchiveLimitExceeded(format!(
+                "file count exceeds limit {}",
+                limits.max_files
+            )));
+        }
+
         extracted.push(ExtractedArchiveFile {
-            path: name,
+            path: full_path,
             bytes: file_bytes,
         });
     }
 
-    Ok(extracted)
+    Ok(())
 }

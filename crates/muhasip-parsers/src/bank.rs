@@ -15,8 +15,12 @@ fn round2(value: Decimal) -> Decimal {
 
 fn parse_date_str(raw: &str) -> Result<NaiveDate, ParserError> {
     let s = raw.trim();
+    let date_part = s
+        .split(|c: char| c.is_whitespace() || c == 'T')
+        .next()
+        .unwrap_or(s);
     for fmt in ["%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y"] {
-        if let Ok(d) = NaiveDate::parse_from_str(s, fmt) {
+        if let Ok(d) = NaiveDate::parse_from_str(date_part, fmt) {
             return Ok(d);
         }
     }
@@ -399,9 +403,92 @@ fn cell_to_decimal(cell: Option<&Data>) -> Result<Decimal, ParserError> {
     }
 }
 
+fn normalize_tr_header(cell: &str) -> String {
+    cell.trim()
+        .chars()
+        .filter(|c| *c != '\u{307}')
+        .map(|c| match c {
+            'İ' | 'I' | 'ı' | 'i' => 'i',
+            'Ü' | 'ü' => 'u',
+            'Ö' | 'ö' => 'o',
+            'Ş' | 'ş' => 's',
+            'Ç' | 'ç' => 'c',
+            'Ğ' | 'ğ' => 'g',
+            other => other.to_ascii_lowercase(),
+        })
+        .collect()
+}
+
+struct ExcelColumnMap {
+    header_row_idx: usize,
+    date_col: usize,
+    desc_col: usize,
+    fallback_desc_col: Option<usize>,
+    amount_col: Option<usize>,
+    debit_col: Option<usize>,
+    credit_col: Option<usize>,
+    dir_col: Option<usize>,
+    vkn_col: Option<usize>,
+    ref_col: Option<usize>,
+}
+
+fn detect_turkish_bank_header(rows: &[Vec<Data>]) -> Option<ExcelColumnMap> {
+    for (row_idx, row) in rows.iter().enumerate().take(40) {
+        let norms: Vec<String> = row.iter().map(|c| normalize_tr_header(&cell_to_string(Some(c)))).collect();
+        let date_col = norms
+            .iter()
+            .position(|h| h == "islem tarihi" || h == "tarih" || h == "date")
+            .or_else(|| norms.iter().position(|h| h.contains("tarih") && !h.contains("aralig") && !h.contains("saat")));
+        let amount_col = norms
+            .iter()
+            .position(|h| h == "tutar" || h == "islem tutari" || h == "miktar" || h == "amount");
+        let debit_col = norms.iter().position(|h| h == "borc" || h == "cikis" || h == "debit");
+        let credit_col = norms.iter().position(|h| h == "alacak" || h == "giris" || h == "credit");
+        let desc_col = norms
+            .iter()
+            .position(|h| h == "aciklama" || h == "islem aciklamasi" || h == "description")
+            .or_else(|| norms.iter().position(|h| h.contains("aciklama")));
+
+        let Some(date_col) = date_col else {
+            continue;
+        };
+        if amount_col.is_none() && (debit_col.is_none() || credit_col.is_none()) {
+            continue;
+        }
+        let Some(desc_col) = desc_col else {
+            continue;
+        };
+        // Avoid matching the simple 3-column synthetic header on row 0 unless it actually has >= 4 bank columns
+        if row_idx == 0 && row.len() <= 6 && date_col == 0 && desc_col == 1 && amount_col == Some(2) {
+            return None;
+        }
+
+        let fallback_desc_col = norms.iter().position(|h| h == "islem" || h == "islem tipi" || h == "islem turu");
+        let dir_col = norms.iter().position(|h| h == "b/a" || h == "yon" || h == "borc/alacak" || h == "islem yonu");
+        let vkn_col = norms.iter().position(|h| h == "vkn" || h == "tckn/vkn" || h == "vergi no");
+        let ref_col = norms.iter().position(|h| h == "islem no" || h == "referans" || h == "ref no" || h == "fis no");
+
+        return Some(ExcelColumnMap {
+            header_row_idx: row_idx,
+            date_col,
+            desc_col,
+            fallback_desc_col,
+            amount_col,
+            debit_col,
+            credit_col,
+            dir_col,
+            vkn_col,
+            ref_col,
+        });
+    }
+    None
+}
+
 /// Parses an Excel (`.xls` BIFF8 or `.xlsx`) bank statement via `calamine`.
 ///
-/// Expected columns: `Tarih | Aciklama | Tutar [| Yon [| Vkn [| Referans]]]`.
+/// Automatically detects real Turkish bank statement headers (VakıfBank, Garanti, İş Bankası,
+/// Ziraat, Akbank, Yapı Kredi, TEB, etc.) with leading metadata rows, or falls back to
+/// positional columns `Tarih | Aciklama | Tutar [| Yon [| Vkn [| Referans]]]`.
 pub fn parse_bank_statement_excel(bytes: &[u8]) -> Result<Vec<BankTransaction>, ParserError> {
     let mut workbook = open_workbook_auto_from_rs(Cursor::new(bytes))
         .map_err(|e| ParserError::InvalidCsv(format!("failed to open Excel workbook: {e}")))?;
@@ -416,8 +503,83 @@ pub fn parse_bank_statement_excel(bytes: &[u8]) -> Result<Vec<BankTransaction>, 
         .worksheet_range(&first_sheet)
         .map_err(|e| ParserError::InvalidCsv(format!("failed to read Excel sheet: {e}")))?;
 
+    let all_rows: Vec<Vec<Data>> = range.rows().map(|r| r.to_vec()).collect();
+
+    if let Some(col_map) = detect_turkish_bank_header(&all_rows) {
+        let mut txns = Vec::new();
+        for row in all_rows.iter().skip(col_map.header_row_idx + 1) {
+            if row.iter().all(|c| matches!(c, Data::Empty)) {
+                continue;
+            }
+            let Ok(txn_date) = cell_to_date(row.get(col_map.date_col)) else {
+                // Skip footer/summary rows that don't carry a valid transaction date.
+                continue;
+            };
+
+            let mut description = cell_to_string(row.get(col_map.desc_col));
+            if description.is_empty() {
+                if let Some(fb) = col_map.fallback_desc_col {
+                    description = cell_to_string(row.get(fb));
+                }
+            }
+            if description.is_empty() {
+                description = "Banka Hareketi".to_owned();
+            }
+
+            let (amount_try, direction) = if let Some(amt_col) = col_map.amount_col {
+                let Ok(signed_amount) = cell_to_decimal(row.get(amt_col)) else {
+                    continue;
+                };
+                if signed_amount.is_zero() {
+                    continue;
+                }
+                let explicit_dir = col_map
+                    .dir_col
+                    .and_then(|c| parse_direction_str(&cell_to_string(row.get(c))).ok())
+                    .flatten();
+                resolve_amount_and_direction(signed_amount, explicit_dir)?
+            } else {
+                let debit = col_map
+                    .debit_col
+                    .and_then(|c| cell_to_decimal(row.get(c)).ok())
+                    .unwrap_or(Decimal::ZERO)
+                    .abs();
+                let credit = col_map
+                    .credit_col
+                    .and_then(|c| cell_to_decimal(row.get(c)).ok())
+                    .unwrap_or(Decimal::ZERO)
+                    .abs();
+                if credit > Decimal::ZERO {
+                    (round2(credit), BankTxnDirection::Inflow)
+                } else if debit > Decimal::ZERO {
+                    (round2(debit), BankTxnDirection::Outflow)
+                } else {
+                    continue;
+                }
+            };
+
+            let counterparty_vkn = col_map
+                .vkn_col
+                .and_then(|c| opt_non_empty(Some(&cell_to_string(row.get(c)))))
+                .or_else(|| extract_vkn_from_narrative(&description));
+            let reference = col_map
+                .ref_col
+                .and_then(|c| opt_non_empty(Some(&cell_to_string(row.get(c)))));
+
+            txns.push(BankTransaction {
+                txn_date,
+                description,
+                amount_try,
+                direction,
+                counterparty_vkn,
+                reference,
+            });
+        }
+        return Ok(txns);
+    }
+
     let mut txns = Vec::new();
-    for (row_idx, row) in range.rows().enumerate() {
+    for (row_idx, row) in all_rows.iter().enumerate() {
         let row_num = row_idx + 1;
         if row.iter().all(|c| matches!(c, Data::Empty)) {
             continue;

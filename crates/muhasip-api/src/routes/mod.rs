@@ -6,7 +6,7 @@ pub mod phase2;
 pub mod phase3;
 pub mod vouchers;
 
-use axum::extract::{Request, State};
+use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::Method;
 use axum::middleware::{self, Next};
 use axum::response::Response;
@@ -258,6 +258,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/api/v1/audit-logs", get(vouchers::list_audit_logs))
         .merge(internal_routes)
+        .layer(DefaultBodyLimit::max(50 * 1024 * 1024))
         .layer(persist_layer)
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())

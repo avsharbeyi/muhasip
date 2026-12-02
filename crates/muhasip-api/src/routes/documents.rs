@@ -4,13 +4,14 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::Json;
 use chrono::{NaiveDate, Utc};
 use muhasip_billing::{QuotaDecision, QuotaEnforcer};
-use muhasip_domain::{BookType, CompanyProfile};
+use muhasip_domain::{BookType, CompanyProfile, DocumentDirection};
 use muhasip_ledger::{
     build_single_entry_records, build_tdhp_voucher, CounterpartyAccounts, JournalEntry,
     SingleEntryOutcome, SingleEntryRecord,
 };
 use muhasip_parsers::{parse_ubl_tr_invoice, unpack_zip_safely, ParserError, ZipLimits};
-use muhasip_rules::{MemoryStore, RuleOutcome};
+use muhasip_rules::{ClassifiedLine, ExpensePolicy, MemoryStore, RuleOutcome};
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -343,7 +344,7 @@ fn process_xml_invoice(
     new_vouchers: &mut Vec<JournalEntry>,
     new_single_entries: &mut Vec<SingleEntryRecord>,
     pending_cash_settlement: &mut usize,
-    new_jobs: &mut Vec<ExtractionJobRecord>,
+    _new_jobs: &mut Vec<ExtractionJobRecord>,
     warnings: &mut Vec<String>,
     deterministic_count: &mut u32,
 ) -> Result<(), ApiError> {
@@ -460,35 +461,115 @@ fn process_xml_invoice(
                 });
             }
         }
-        RuleOutcome::NeedsAiClassification(prompt) => {
-            let doc_id = parsed.id;
-            new_docs.push(DocumentRecord {
-                id: doc_id,
-                tenant_id,
-                company_id,
-                file_id,
-                filename: xml_name.to_string(),
-                ettn: parsed.ettn.clone(),
-                status: DocumentStatus::Queued,
-                normalized: Some(parsed),
-                created_at: now,
-            });
-            new_jobs.push(ExtractionJobRecord {
-                id: Uuid::new_v4(),
-                tenant_id,
-                company_id,
-                document_id: doc_id,
-                job_type: ExtractionJobType::ClassifyItems,
-                status: "queued".to_string(),
-                payload: serde_json::to_value(&prompt).unwrap_or_else(|_| json!({})),
-                lease_token: None,
-                leased_by: None,
-                lease_expires_at: None,
-                attempt_count: 0,
-                confidence: None,
-                result: None,
-                created_at: now,
-            });
+        RuleOutcome::NeedsAiClassification(_prompt) => {
+            // UBL-TR XML amounts and VAT are 100% deterministic. Never hide the invoice in a
+            // silent queue without a draft voucher; classify unmatched lines into the sector
+            // default TDHP account (600 for sales, 153 for trade/food NACE, 770 otherwise)
+            // and flag a review warning for the SMMM.
+            let is_trade_or_food_nace = company.primary_nace.starts_with("45.")
+                || company.primary_nace.starts_with("46.")
+                || company.primary_nace.starts_with("47.")
+                || company.primary_nace.starts_with("56.");
+            let default_account = match parsed.direction {
+                DocumentDirection::Sale => "600",
+                DocumentDirection::SaleReturn => "610",
+                DocumentDirection::Purchase | DocumentDirection::PurchaseReturn
+                    if is_trade_or_food_nace =>
+                {
+                    "153"
+                }
+                DocumentDirection::Purchase | DocumentDirection::PurchaseReturn => "770",
+            };
+
+            let fallback_lines: Vec<ClassifiedLine> = parsed
+                .lines
+                .iter()
+                .map(|line| {
+                    let vat2_pending = parsed.direction == DocumentDirection::Purchase
+                        && line.tevkifat_amount > Decimal::ZERO;
+                    ClassifiedLine {
+                        line_no: line.line_no,
+                        description: line.description.clone(),
+                        target_account: default_account.to_string(),
+                        kkeg_account: None,
+                        expense_policy: ExpensePolicy::FullDeductible,
+                        line_extension_amount: line.line_extension_amount,
+                        vat_rate: line.vat_rate,
+                        vat_amount: line.vat_amount,
+                        tevkifat_ratio: line.tevkifat_ratio,
+                        tevkifat_amount: line.tevkifat_amount,
+                        vat2_pending_payment: vat2_pending,
+                        emit_memo_950_951: false,
+                        deductible_ratio: Decimal::ONE,
+                        kkeg_ratio: Decimal::ZERO,
+                        confidence: Decimal::new(60, 2),
+                    }
+                })
+                .collect();
+
+            if company.book_type == BookType::Bilanco {
+                let voucher = build_tdhp_voucher(
+                    &parsed,
+                    &fallback_lines,
+                    company,
+                    parsed.document_date,
+                    &CounterpartyAccounts::default(),
+                )
+                .map_err(|e| {
+                    ApiError::BadRequest(format!("voucher generation failed: {e}"))
+                })?;
+
+                new_docs.push(DocumentRecord {
+                    id: parsed.id,
+                    tenant_id,
+                    company_id,
+                    file_id,
+                    filename: xml_name.to_string(),
+                    ettn: parsed.ettn.clone(),
+                    status: DocumentStatus::NeedsReview,
+                    normalized: Some(parsed),
+                    created_at: now,
+                });
+                new_vouchers.push(voucher);
+                *deterministic_count = deterministic_count.saturating_add(1);
+                warnings.push(format!(
+                    "{xml_name}: varsayılan TDHP hesabına ({default_account}) taslak olarak atandı; SMMM onayı önerilir"
+                ));
+            } else {
+                let outcome = build_single_entry_records(
+                    &parsed,
+                    &fallback_lines,
+                    company,
+                    parsed.document_date,
+                    payment_date,
+                )
+                .map_err(|e| {
+                    ApiError::BadRequest(format!("single-entry booking failed: {e}"))
+                })?;
+
+                match outcome {
+                    SingleEntryOutcome::Booked(records) => {
+                        new_single_entries.extend(records);
+                        *deterministic_count = deterministic_count.saturating_add(1);
+                    }
+                    SingleEntryOutcome::PendingCashSettlement { reason, .. } => {
+                        *pending_cash_settlement = pending_cash_settlement.saturating_add(1);
+                        warnings.push(format!("{xml_name}: {reason}"));
+                    }
+                }
+
+                new_docs.push(DocumentRecord {
+                    id: parsed.id,
+                    tenant_id,
+                    company_id,
+                    file_id,
+                    filename: xml_name.to_string(),
+                    ettn: parsed.ettn.clone(),
+                    status: DocumentStatus::NeedsReview,
+                    normalized: Some(parsed),
+                    created_at: now,
+                });
+            }
         }
     }
 
