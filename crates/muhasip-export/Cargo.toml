@@ -8,6 +8,7 @@ license.workspace = true
 muhasip-domain = { path = "../muhasip-domain" }
 muhasip-ledger = { path = "../muhasip-ledger" }
 rust_decimal.workspace = true
+serde.workspace = true
 encoding_rs.workspace = true
 rust_xlsxwriter.workspace = true
 thiserror.workspace = true

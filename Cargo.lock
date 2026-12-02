@@ -702,6 +702,7 @@ dependencies = [
  "muhasip-tax-params",
  "rust_decimal",
  "rust_xlsxwriter",
+ "serde",
  "thiserror",
  "uuid",
  "zip",
