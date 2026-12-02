@@ -16,3 +16,4 @@ toml = "0.8"
 uuid = { version = "1", features = ["v4", "serde"] }
 encoding_rs = "0.8"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+quick-xml = "0.37"
