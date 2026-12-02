@@ -291,10 +291,28 @@ fn docker_compose_and_env_example_are_100_percent_self_hosted() {
         "worker-ai",
         "profiles:",
         "gpu",
+        "MUHASIP_APP_PASSWORD",
+        "QUEUE_DISPATCHER_PASSWORD",
+        "03-set-role-passwords.sh",
     ] {
         assert!(
             compose.contains(required),
             "docker-compose.yml missing required entry: `{}`",
+            required
+        );
+    }
+
+    let role_pw_script = read_repo_file("migrations/0003_set_role_passwords.sh");
+    for required in [
+        "ALTER ROLE muhasip_app WITH PASSWORD",
+        "ALTER ROLE queue_dispatcher WITH PASSWORD",
+        "MUHASIP_APP_PASSWORD",
+        "QUEUE_DISPATCHER_PASSWORD",
+        "psql -v",
+    ] {
+        assert!(
+            role_pw_script.contains(required),
+            "migrations/0003_set_role_passwords.sh missing required clause: `{}`",
             required
         );
     }

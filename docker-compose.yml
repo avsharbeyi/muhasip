@@ -9,11 +9,15 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-muhasip}
       POSTGRES_USER: ${POSTGRES_USER:-muhasip_admin}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_pg_admin_password}
+      MUHASIP_APP_PASSWORD: ${MUHASIP_APP_PASSWORD:-change_me_app_password}
+      QUEUE_DISPATCHER_PASSWORD: ${QUEUE_DISPATCHER_PASSWORD:-change_me_dispatcher_password}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
-      - ./migrations:/docker-entrypoint-initdb.d:ro
+      - ./migrations/0001_initial_schema.sql:/docker-entrypoint-initdb.d/01-initial-schema.sql:ro
+      - ./migrations/0002_rls_and_triggers.sql:/docker-entrypoint-initdb.d/02-rls-and-triggers.sql:ro
+      - ./migrations/0003_set_role_passwords.sh:/docker-entrypoint-initdb.d/03-set-role-passwords.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-muhasip_admin} -d ${POSTGRES_DB:-muhasip}"]
       interval: 5s
