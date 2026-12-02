@@ -107,8 +107,63 @@ export interface ImportLucaResponse {
 export interface UploadDocumentResponse {
   documents_created: number;
   vouchers_created: number;
+  single_entry_created: number;
+  pending_cash_settlement: number;
   jobs_queued: number;
   warnings: string[];
+}
+
+export type SingleEntryKind = "Income" | "Expense";
+
+export type DefterBeyanCategory =
+  | "MalAlisi"
+  | "GenelGider"
+  | "AkaryakitGideri"
+  | "KiraGideri"
+  | "PersonelSgkGideri"
+  | "MalSatisi"
+  | "HizmetGeliri"
+  | "SerbestMeslekKazanci"
+  | "Iade";
+
+export interface SingleEntryRecord {
+  id: string;
+  document_id: string;
+  book_type: BookType;
+  kind: SingleEntryKind;
+  category: DefterBeyanCategory;
+  document_date: string;
+  record_date: string;
+  description: string;
+  net_deductible_try: string;
+  vat_rate: string;
+  vat_deductible_try: string;
+  vat2_pending_try: string;
+  kkeg_try: string;
+  withholding_stopaj_try: string;
+  counterparty_vkn: string | null;
+}
+
+export interface SingleEntryPeriodSummary {
+  total_income_try: string;
+  total_deductible_expense_try: string;
+  total_kkeg_try: string;
+  total_vat_output_try: string;
+  total_vat_input_try: string;
+  total_vat2_pending_try: string;
+  net_profit_try: string;
+}
+
+export interface SingleEntryResponse {
+  records: SingleEntryRecord[];
+  summary: SingleEntryPeriodSummary;
+}
+
+export interface ExportGibBdpOptions {
+  type: "kdv1" | "kdv2";
+  year?: number;
+  month?: number;
+  prevCarriedVat?: string;
 }
 
 export interface JournalLine {
@@ -266,27 +321,50 @@ export async function uploadDocument(
   token: string,
   companyId: string,
   filename: string,
-  data: ArrayBuffer | Uint8Array | string
+  data: ArrayBuffer | Uint8Array | string,
+  paymentDate?: string
 ): Promise<UploadDocumentResponse> {
   const safeFilename = filename.replace(/[^\x20-\x7E]/g, "_");
   const body: BodyInit =
     data instanceof Uint8Array
-      ? data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer
+      ? (data.buffer.slice(
+          data.byteOffset,
+          data.byteOffset + data.byteLength
+        ) as ArrayBuffer)
       : data;
+
+  const extraHeaders: Record<string, string> = {
+    "Content-Type": "application/octet-stream",
+    "X-Filename": safeFilename || "invoice.xml",
+  };
+  if (paymentDate && paymentDate.trim().length > 0) {
+    extraHeaders["X-Payment-Date"] = paymentDate.trim();
+  }
 
   const res = await fetch(
     `${API_BASE_URL}/api/v1/companies/${companyId}/documents/upload`,
     {
       method: "POST",
-      headers: authHeaders(token, {
-        "Content-Type": "application/octet-stream",
-        "X-Filename": safeFilename || "invoice.xml",
-      }),
+      headers: authHeaders(token, extraHeaders),
       body,
     }
   );
   if (!res.ok) throw await parseErrorResponse(res);
   return (await res.json()) as UploadDocumentResponse;
+}
+
+export async function listSingleEntry(
+  token: string,
+  companyId: string
+): Promise<SingleEntryResponse> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/companies/${companyId}/single-entry`,
+    {
+      headers: authHeaders(token),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as SingleEntryResponse;
 }
 
 export async function listVouchers(
@@ -356,6 +434,58 @@ export async function exportLuca(
   return { blob, filename };
 }
 
+export async function exportGibBdpXml(
+  token: string,
+  companyId: string,
+  options: ExportGibBdpOptions
+): Promise<{ blob: Blob; filename: string }> {
+  const params = new URLSearchParams();
+  params.set("type", options.type);
+  if (options.year !== undefined) params.set("year", String(options.year));
+  if (options.month !== undefined) params.set("month", String(options.month));
+  if (
+    options.prevCarriedVat !== undefined &&
+    options.prevCarriedVat.trim() !== ""
+  ) {
+    params.set("prev_carried_vat", options.prevCarriedVat.trim());
+  }
+
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/companies/${companyId}/exports/gib-bdp?${params.toString()}`,
+    {
+      method: "POST",
+      headers: authHeaders(token),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+
+  const disposition = res.headers.get("Content-Disposition") || "";
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const filename = match?.[1] || `gib_bdp_${options.type}.xml`;
+  const blob = await res.blob();
+  return { blob, filename };
+}
+
+export async function exportLucaIsletmeCsv(
+  token: string,
+  companyId: string
+): Promise<{ blob: Blob; filename: string }> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/companies/${companyId}/exports/luca-isletme`,
+    {
+      method: "POST",
+      headers: authHeaders(token),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+
+  const disposition = res.headers.get("Content-Disposition") || "";
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const filename = match?.[1] || "luca_isletme.csv";
+  const blob = await res.blob();
+  return { blob, filename };
+}
+
 export async function listAuditLogs(token: string): Promise<AuditLogEntry[]> {
   const res = await fetch(`${API_BASE_URL}/api/v1/audit-logs`, {
     headers: authHeaders(token),
@@ -416,6 +546,31 @@ export function roleLabelTr(role: Role): string {
 
 export function canApproveOrExport(role: Role): boolean {
   return role === "OfficeOwner" || role === "Accountant";
+}
+
+export function defterBeyanCategoryLabelTr(
+  category: DefterBeyanCategory
+): string {
+  switch (category) {
+    case "MalAlisi":
+      return "Mal Alışı";
+    case "GenelGider":
+      return "Genel Gider";
+    case "AkaryakitGideri":
+      return "Akaryakıt Gideri";
+    case "KiraGideri":
+      return "Kira Gideri";
+    case "PersonelSgkGideri":
+      return "Personel / SGK";
+    case "MalSatisi":
+      return "Mal Satışı";
+    case "HizmetGeliri":
+      return "Hizmet Geliri";
+    case "SerbestMeslekKazanci":
+      return "Serbest Meslek Kazancı";
+    case "Iade":
+      return "İade";
+  }
 }
 
 export const SAMPLE_VERGI_LEVHASI = `VERGİ LEVHASI

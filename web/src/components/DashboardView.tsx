@@ -16,6 +16,7 @@ import {
   ApiClientError,
   AuditLogEntry,
   BillingStatusResponse,
+  BookType,
   buildSampleFuelUblXml,
   CompanyAccount,
   CompanyRecord,
@@ -26,10 +27,12 @@ import {
   listAuditLogs,
   listCompanies,
   listCompanyAccounts,
+  listSingleEntry,
   listVouchers,
   roleLabelTr,
   SAMPLE_LUCA_CSV,
   SAMPLE_VERGI_LEVHASI,
+  SingleEntryResponse,
   uploadDocument,
 } from "@/lib/api";
 import { AuthSession } from "@/components/LoginView";
@@ -52,6 +55,9 @@ export default function DashboardView({
   );
   const [accounts, setAccounts] = useState<CompanyAccount[]>([]);
   const [vouchers, setVouchers] = useState<JournalEntry[]>([]);
+  const [singleEntry, setSingleEntry] = useState<SingleEntryResponse | null>(
+    null
+  );
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
 
   const [activeView, setActiveView] = useState<"vouchers" | "audit">(
@@ -105,15 +111,27 @@ export default function DashboardView({
   }, [session.token, session.role, onLogout]);
 
   const loadCompanyDetails = useCallback(
-    async (companyId: string) => {
+    async (companyId: string, bookType: BookType) => {
       setLoadingCompanyData(true);
       try {
-        const [accResp, voucherResp] = await Promise.all([
-          listCompanyAccounts(session.token, companyId),
-          listVouchers(session.token, companyId),
-        ]);
-        setAccounts(accResp);
-        setVouchers(voucherResp);
+        if (bookType !== "Bilanco") {
+          const [accResp, voucherResp, singleEntryResp] = await Promise.all([
+            listCompanyAccounts(session.token, companyId),
+            listVouchers(session.token, companyId),
+            listSingleEntry(session.token, companyId),
+          ]);
+          setAccounts(accResp);
+          setVouchers(voucherResp);
+          setSingleEntry(singleEntryResp);
+        } else {
+          const [accResp, voucherResp] = await Promise.all([
+            listCompanyAccounts(session.token, companyId),
+            listVouchers(session.token, companyId),
+          ]);
+          setAccounts(accResp);
+          setVouchers(voucherResp);
+          setSingleEntry(null);
+        }
       } catch (err) {
         setError(
           err instanceof ApiClientError
@@ -131,19 +149,22 @@ export default function DashboardView({
     void loadWorkspace();
   }, [loadWorkspace]);
 
+  const selectedBookType = selectedCompany?.profile.book_type ?? null;
+
   useEffect(() => {
-    if (selectedCompanyId) {
-      void loadCompanyDetails(selectedCompanyId);
+    if (selectedCompanyId && selectedBookType) {
+      void loadCompanyDetails(selectedCompanyId, selectedBookType);
     } else {
       setAccounts([]);
       setVouchers([]);
+      setSingleEntry(null);
     }
-  }, [selectedCompanyId, loadCompanyDetails]);
+  }, [selectedCompanyId, selectedBookType, loadCompanyDetails]);
 
   async function refreshAll() {
     await loadWorkspace();
-    if (selectedCompanyId) {
-      await loadCompanyDetails(selectedCompanyId);
+    if (selectedCompanyId && selectedBookType) {
+      await loadCompanyDetails(selectedCompanyId, selectedBookType);
     }
   }
 
@@ -176,7 +197,7 @@ export default function DashboardView({
       setSelectedCompanyId(target.id);
       setActiveView("vouchers");
       await loadWorkspace();
-      await loadCompanyDetails(target.id);
+      await loadCompanyDetails(target.id, target.profile.book_type);
     } catch (err) {
       setError(
         err instanceof ApiClientError
@@ -492,6 +513,7 @@ export default function DashboardView({
               company={selectedCompany}
               accounts={accounts}
               vouchers={vouchers}
+              singleEntry={singleEntry}
               loading={loadingCompanyData}
               onOpenLucaModal={() =>
                 setModalState({
@@ -558,7 +580,11 @@ export default function DashboardView({
             void loadWorkspace();
           }}
           onLucaImported={async (companyId) => {
-            await loadCompanyDetails(companyId);
+            const target = companies.find((c) => c.id === companyId);
+            await loadCompanyDetails(
+              companyId,
+              target?.profile.book_type ?? "Bilanco"
+            );
           }}
         />
       )}

@@ -4,9 +4,11 @@ import React, { useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
+  Calendar,
   Check,
   CheckCircle2,
   Download,
+  FileCode2,
   FileSpreadsheet,
   FileUp,
   RotateCcw,
@@ -21,13 +23,18 @@ import {
   canApproveOrExport,
   CompanyAccount,
   CompanyRecord,
+  defterBeyanCategoryLabelTr,
+  exportGibBdpXml,
   exportLuca,
+  exportLucaIsletmeCsv,
   formatKurusTr,
   formatTry,
   JournalEntry,
+  parseDecimalToKurus,
   PreFlightIssueDto,
   reopenVoucher,
   Role,
+  SingleEntryResponse,
   sumTryKurus,
   uploadDocument,
   UploadDocumentResponse,
@@ -39,6 +46,7 @@ interface VoucherReviewPanelProps {
   company: CompanyRecord;
   accounts: CompanyAccount[];
   vouchers: JournalEntry[];
+  singleEntry: SingleEntryResponse | null;
   loading: boolean;
   onOpenLucaModal: () => void;
   onDataChanged: () => Promise<void>;
@@ -52,12 +60,14 @@ export default function VoucherReviewPanel({
   company,
   accounts,
   vouchers,
+  singleEntry,
   loading,
   onOpenLucaModal,
   onDataChanged,
 }: VoucherReviewPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [filter, setFilter] = useState<StatusFilter>("ALL");
+  const [paymentDate, setPaymentDate] = useState<string>("");
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preFlightIssues, setPreFlightIssues] = useState<PreFlightIssueDto[]>(
@@ -69,6 +79,8 @@ export default function VoucherReviewPanel({
 
   const canApprove = canApproveOrExport(role);
   const canUpload = role !== "ClientReadOnly";
+  const isSingleEntryBook = company.profile.book_type !== "Bilanco";
+  const isSerbestMeslek = company.profile.book_type === "SerbestMeslek";
 
   const counts = useMemo(() => {
     let draft = 0;
@@ -90,6 +102,17 @@ export default function VoucherReviewPanel({
     return [...list].reverse();
   }, [vouchers, filter]);
 
+  function triggerBrowserDownload(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
   async function handleFileUpload(files: FileList | null) {
     if (!files || files.length === 0) return;
     setError(null);
@@ -101,7 +124,13 @@ export default function VoucherReviewPanel({
     try {
       const file = files[0];
       const buffer = await file.arrayBuffer();
-      const res = await uploadDocument(token, company.id, file.name, buffer);
+      const res = await uploadDocument(
+        token,
+        company.id,
+        file.name,
+        buffer,
+        isSerbestMeslek && paymentDate ? paymentDate : undefined
+      );
       setUploadResult(res);
       await onDataChanged();
     } catch (err) {
@@ -131,7 +160,13 @@ export default function VoucherReviewPanel({
 
     try {
       const { filename, xml } = buildSampleFuelUblXml(taxId, company.title);
-      const res = await uploadDocument(token, company.id, filename, xml);
+      const res = await uploadDocument(
+        token,
+        company.id,
+        filename,
+        xml,
+        isSerbestMeslek && paymentDate ? paymentDate : undefined
+      );
       setUploadResult(res);
       await onDataChanged();
     } catch (err) {
@@ -189,14 +224,7 @@ export default function VoucherReviewPanel({
 
     try {
       const { blob, filename } = await exportLuca(token, company.id, format);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      triggerBrowserDownload(blob, filename);
       setExportNotice(`Luca aktarım dosyası indirildi: ${filename}`);
       await onDataChanged();
     } catch (err) {
@@ -213,6 +241,69 @@ export default function VoucherReviewPanel({
         }
       } else {
         setError("Luca dışa aktarımı sırasında hata oluştu.");
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleExportGibBdp(declType: "kdv1" | "kdv2") {
+    setError(null);
+    setPreFlightIssues([]);
+    setExportNotice(null);
+
+    const hasEligibleData = isSingleEntryBook
+      ? (singleEntry?.records.length ?? 0) > 0
+      : counts.approved + counts.exported > 0;
+    if (!hasEligibleData) {
+      setError("Seçili dönemde BDP XML üretilecek onaylı fiş bulunamadı.");
+      return;
+    }
+
+    setBusyAction(`bdp:${declType}`);
+    try {
+      const { blob, filename } = await exportGibBdpXml(token, company.id, {
+        type: declType,
+      });
+      triggerBrowserDownload(blob, filename);
+      const label = declType === "kdv1" ? "KDV-1" : "KDV-2";
+      setExportNotice(`GİB BDP ${label} XML dosyası indirildi: ${filename}`);
+      await onDataChanged();
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 409) {
+        setError("Seçili dönemde BDP XML üretilecek onaylı fiş bulunamadı.");
+      } else {
+        setError(
+          err instanceof ApiClientError
+            ? err.message
+            : "GİB BDP XML dışa aktarımı sırasında hata oluştu."
+        );
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleExportLucaIsletme() {
+    setError(null);
+    setPreFlightIssues([]);
+    setExportNotice(null);
+    setBusyAction("export:luca-isletme");
+
+    try {
+      const { blob, filename } = await exportLucaIsletmeCsv(token, company.id);
+      triggerBrowserDownload(blob, filename);
+      setExportNotice(`Luca İşletme CSV dosyası indirildi: ${filename}`);
+      await onDataChanged();
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 409) {
+        setError("Aktarılacak İşletme / Serbest Meslek kaydı bulunmuyor.");
+      } else {
+        setError(
+          err instanceof ApiClientError
+            ? err.message
+            : "Luca İşletme CSV dışa aktarımı sırasında hata oluştu."
+        );
       }
     } finally {
       setBusyAction(null);
@@ -277,35 +368,73 @@ export default function VoucherReviewPanel({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={onOpenLucaModal}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3.5 py-2 text-xs font-semibold text-[#0F1E36] transition-colors"
-            >
-              <FileSpreadsheet className="h-4 w-4 text-[#0D9488]" />
-              Luca Hesap Planı ({accounts.length})
-            </button>
+            {!isSingleEntryBook ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onOpenLucaModal}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3.5 py-2 text-xs font-semibold text-[#0F1E36] transition-colors"
+                >
+                  <FileSpreadsheet className="h-4 w-4 text-[#0D9488]" />
+                  Luca Hesap Planı ({accounts.length})
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!canApprove || busyAction !== null}
+                  onClick={() => handleExport("xlsx")}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-50 px-4 py-2 text-xs font-semibold text-white transition-colors shadow-sm"
+                >
+                  <Download className="h-4 w-4" />
+                  {busyAction === "export:xlsx"
+                    ? "Hazırlanıyor..."
+                    : "Luca Excel İndir"}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!canApprove || busyAction !== null}
+                  onClick={() => handleExport("csv")}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F1E36] hover:bg-[#142645] disabled:opacity-50 px-3.5 py-2 text-xs font-semibold text-white transition-colors"
+                >
+                  <Download className="h-4 w-4" />
+                  {busyAction === "export:csv" ? "Hazırlanıyor..." : "Luca CSV"}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                disabled={!canApprove || busyAction !== null}
+                onClick={handleExportLucaIsletme}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-50 px-4 py-2 text-xs font-semibold text-white transition-colors shadow-sm"
+              >
+                <Download className="h-4 w-4" />
+                {busyAction === "export:luca-isletme"
+                  ? "Hazırlanıyor..."
+                  : "Luca İşletme CSV İndir"}
+              </button>
+            )}
 
             <button
               type="button"
               disabled={!canApprove || busyAction !== null}
-              onClick={() => handleExport("xlsx")}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-50 px-4 py-2 text-xs font-semibold text-white transition-colors shadow-sm"
+              onClick={() => handleExportGibBdp("kdv1")}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 disabled:opacity-50 px-3.5 py-2 text-xs font-semibold text-[#0F766E] transition-colors"
             >
-              <Download className="h-4 w-4" />
-              {busyAction === "export:xlsx"
+              <FileCode2 className="h-4 w-4" />
+              {busyAction === "bdp:kdv1"
                 ? "Hazırlanıyor..."
-                : "Luca Excel İndir"}
+                : "GİB BDP KDV-1 XML"}
             </button>
 
             <button
               type="button"
               disabled={!canApprove || busyAction !== null}
-              onClick={() => handleExport("csv")}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F1E36] hover:bg-[#142645] disabled:opacity-50 px-3.5 py-2 text-xs font-semibold text-white transition-colors"
+              onClick={() => handleExportGibBdp("kdv2")}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50 px-3.5 py-2 text-xs font-semibold text-[#0F1E36] transition-colors"
             >
-              <Download className="h-4 w-4" />
-              {busyAction === "export:csv" ? "Hazırlanıyor..." : "Luca CSV"}
+              <FileCode2 className="h-4 w-4 text-[#0D9488]" />
+              {busyAction === "bdp:kdv2" ? "Hazırlanıyor..." : "KDV-2 XML"}
             </button>
           </div>
         </div>
@@ -323,13 +452,31 @@ export default function VoucherReviewPanel({
                 Evrak Yükle (XML/ZIP/PDF)
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                UBL-TR e-Fatura XML ve ZIP paketleri anında TDHP fişine
-                dönüşür; PDF/JPG evraklar OCR iş kuyruğuna alınır.
+                {isSerbestMeslek
+                  ? "GVK md. 67 uyarınca tahsilat/ödeme tarihi girilen e-Faturalar anında Serbest Meslek Kazanç Defteri'ne kaydedilir."
+                  : isSingleEntryBook
+                    ? "UBL-TR e-Fatura XML ve ZIP paketleri anında İşletme Defteri kaydına dönüşür; PDF/JPG evraklar OCR iş kuyruğuna alınır."
+                    : "UBL-TR e-Fatura XML ve ZIP paketleri anında TDHP fişine dönüşür; PDF/JPG evraklar OCR iş kuyruğuna alınır."}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {isSerbestMeslek && (
+              <label className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-700">
+                <Calendar className="h-3.5 w-3.5 text-[#0D9488] shrink-0" />
+                <span className="font-medium whitespace-nowrap">
+                  Tahsilat/Ödeme Tarihi
+                </span>
+                <input
+                  type="date"
+                  value={paymentDate}
+                  onChange={(e) => setPaymentDate(e.target.value)}
+                  className="bg-transparent font-mono text-xs text-[#0F1E36] focus:outline-none"
+                />
+              </label>
+            )}
+
             <input
               ref={fileInputRef}
               type="file"
@@ -363,21 +510,43 @@ export default function VoucherReviewPanel({
 
         {/* Feedback Banners */}
         {uploadResult && (
-          <div className="mt-4 rounded-xl bg-teal-50 border border-teal-200 px-4 py-3 text-xs text-[#0F766E] flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-[#0D9488] shrink-0" />
-              <span>
-                <strong>{uploadResult.documents_created}</strong> evrak işlendi,{" "}
-                <strong>{uploadResult.vouchers_created}</strong> TDHP fişi
-                oluşturuldu, <strong>{uploadResult.jobs_queued}</strong> iş AI/OCR
-                kuyruğuna alındı.
-              </span>
-            </div>
-            {uploadResult.warnings.length > 0 && (
-              <div className="w-full mt-1 text-amber-800">
-                Uyarılar: {uploadResult.warnings.join(" | ")}
+          <div className="mt-4 space-y-2">
+            {uploadResult.pending_cash_settlement > 0 && (
+              <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-900 flex items-start gap-2">
+                <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                <span>
+                  Tahsilat/ödeme tarihi girilmediği için kayıt nakit esasına
+                  göre beklemeye alındı.
+                </span>
               </div>
             )}
+            <div className="rounded-xl bg-teal-50 border border-teal-200 px-4 py-3 text-xs text-[#0F766E] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-[#0D9488] shrink-0" />
+                <span>
+                  <strong>{uploadResult.documents_created}</strong> evrak
+                  işlendi,{" "}
+                  {isSingleEntryBook ? (
+                    <>
+                      <strong>{uploadResult.single_entry_created}</strong>{" "}
+                      defter kaydı oluşturuldu
+                    </>
+                  ) : (
+                    <>
+                      <strong>{uploadResult.vouchers_created}</strong> TDHP fişi
+                      oluşturuldu
+                    </>
+                  )}
+                  , <strong>{uploadResult.jobs_queued}</strong> iş AI/OCR
+                  kuyruğuna alındı.
+                </span>
+              </div>
+              {uploadResult.warnings.length > 0 && (
+                <div className="w-full mt-1 text-amber-800">
+                  Uyarılar: {uploadResult.warnings.join(" | ")}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -419,8 +588,16 @@ export default function VoucherReviewPanel({
         )}
       </div>
 
-      {/* SMMM Approval Queue Header & Filter Tabs */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      {isSingleEntryBook ? (
+        <SingleEntryLedgerSection
+          isSerbestMeslek={isSerbestMeslek}
+          singleEntry={singleEntry}
+          loading={loading}
+        />
+      ) : (
+        <>
+          {/* SMMM Approval Queue Header & Filter Tabs */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h3 className="text-base font-semibold text-[#0F1E36] tracking-tight">
             SMMM Onay Kuyruğu
@@ -653,6 +830,229 @@ export default function VoucherReviewPanel({
               </div>
             );
           })}
+        </div>
+      )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function SingleEntryLedgerSection({
+  isSerbestMeslek,
+  singleEntry,
+  loading,
+}: {
+  isSerbestMeslek: boolean;
+  singleEntry: SingleEntryResponse | null;
+  loading: boolean;
+}) {
+  const records = singleEntry?.records ?? [];
+  const summary = singleEntry?.summary;
+  const netProfitKurus = summary
+    ? parseDecimalToKurus(summary.net_profit_try)
+    : 0n;
+  const vat2PendingKurus = summary
+    ? parseDecimalToKurus(summary.total_vat2_pending_try)
+    : 0n;
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h3 className="text-base font-semibold text-[#0F1E36] tracking-tight">
+          {isSerbestMeslek
+            ? "Serbest Meslek Kazanç Defteri (GVK md. 67)"
+            : "İşletme Hesabı Defteri (VUK md. 193)"}
+        </h3>
+        <p className="text-xs text-slate-500">
+          {isSerbestMeslek
+            ? "Tahsilat/ödeme esaslı Defter-Beyan kayıtları, KKEG ayrıştırması ve dönem özeti"
+            : "Tahakkuk esaslı Defter-Beyan kayıtları, %70/%30 KKEG ayrıştırması ve dönem özeti"}
+        </p>
+      </div>
+
+      {/* Period Summary Cards */}
+      {summary && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Toplam Gelir
+            </div>
+            <div className="mt-1.5 text-lg font-semibold font-mono tabular-nums text-[#0F766E]">
+              {formatTry(summary.total_income_try)} ₺
+            </div>
+            <div className="mt-1 text-[11px] text-slate-400 font-mono tabular-nums">
+              Hesaplanan KDV: {formatTry(summary.total_vat_output_try)} ₺
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              İndirilebilir Gider
+            </div>
+            <div className="mt-1.5 text-lg font-semibold font-mono tabular-nums text-[#0F1E36]">
+              {formatTry(summary.total_deductible_expense_try)} ₺
+            </div>
+            <div className="mt-1 text-[11px] text-slate-400 font-mono tabular-nums">
+              İndirilecek KDV: {formatTry(summary.total_vat_input_try)} ₺
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              KKEG Toplamı
+            </div>
+            <div className="mt-1.5 text-lg font-semibold font-mono tabular-nums text-amber-700">
+              {formatTry(summary.total_kkeg_try)} ₺
+            </div>
+            <div className="mt-1 text-[11px] text-slate-400">
+              Gider yazılamayan tutar
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Bekleyen KDV-2
+            </div>
+            <div
+              className={`mt-1.5 text-lg font-semibold font-mono tabular-nums ${
+                vat2PendingKurus > 0n ? "text-amber-700" : "text-slate-700"
+              }`}
+            >
+              {formatTry(summary.total_vat2_pending_try)} ₺
+            </div>
+            <div className="mt-1 text-[11px] text-slate-400">
+              Ödeme şartlı tevkifat
+            </div>
+          </div>
+
+          <div className="bg-[#0F1E36] rounded-2xl border border-slate-800 shadow-sm p-4 text-white">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+              Net Dönem Kârı / Zararı
+            </div>
+            <div
+              className={`mt-1.5 text-lg font-semibold font-mono tabular-nums ${
+                netProfitKurus >= 0n ? "text-teal-300" : "text-rose-300"
+              }`}
+            >
+              {formatTry(summary.net_profit_try)} ₺
+            </div>
+            <div className="mt-1 text-[11px] text-slate-400">
+              {records.length} kayıt özeti
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Single-Entry Ledger Table */}
+      {loading ? (
+        <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+          Defter kayıtları yükleniyor...
+        </div>
+      ) : records.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+          <p className="text-sm font-medium text-[#0F1E36]">
+            Bu defterde henüz kayıt bulunmuyor.
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            {isSerbestMeslek
+              ? "Yukarıdaki Tahsilat/Ödeme Tarihi alanını doldurarak e-Fatura XML yüklediğinizde kayıtlar burada görünecektir."
+              : "Yukarıdaki \"Örnek Akaryakıt e-Faturası Yükle (XML)\" butonuyla tek tıkla İşletme Defteri kaydı oluşturabilirsiniz."}
+          </p>
+        </div>
+      ) : (
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="py-2.5 pl-5 pr-3">Kayıt Tarihi</th>
+                  <th className="py-2.5 px-3">Tür</th>
+                  <th className="py-2.5 px-3">Kategori</th>
+                  <th className="py-2.5 px-3">Açıklama</th>
+                  <th className="py-2.5 px-3 text-right">Matrah (TL)</th>
+                  <th className="py-2.5 px-3 text-right">KDV (TL)</th>
+                  <th className="py-2.5 px-3 text-right">KKEG (TL)</th>
+                  <th className="py-2.5 pl-3 pr-5 text-right">KDV-2 / Stopaj</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {[...records].reverse().map((rec) => {
+                  const kkegKurus = parseDecimalToKurus(rec.kkeg_try);
+                  const vat2Kurus = parseDecimalToKurus(rec.vat2_pending_try);
+                  const stopajKurus = parseDecimalToKurus(
+                    rec.withholding_stopaj_try
+                  );
+                  return (
+                    <tr key={rec.id} className="hover:bg-slate-50/70">
+                      <td className="py-2.5 pl-5 pr-3 font-mono text-slate-700 whitespace-nowrap">
+                        <div>{rec.record_date}</div>
+                        {rec.document_date !== rec.record_date && (
+                          <div className="text-[10px] text-slate-400">
+                            Belge: {rec.document_date}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        {rec.kind === "Income" ? (
+                          <span className="inline-flex items-center rounded-full bg-teal-50 border border-teal-200 px-2 py-0.5 text-[11px] font-semibold text-[#0F766E]">
+                            Gelir
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-[11px] font-semibold text-[#0F1E36]">
+                            Gider
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <span className="inline-flex items-center rounded-md bg-slate-50 border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                          {defterBeyanCategoryLabelTr(rec.category)}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-slate-700">
+                        <div>{rec.description}</div>
+                        {rec.counterparty_vkn && (
+                          <div className="font-mono text-[10px] text-slate-400">
+                            VKN/TCKN: {rec.counterparty_vkn}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums font-medium text-[#0F1E36] whitespace-nowrap">
+                        {formatTry(rec.net_deductible_try)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                        <div>{formatTry(rec.vat_deductible_try)}</div>
+                        <div className="text-[10px] text-slate-400">
+                          %{rec.vat_rate}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-amber-700 whitespace-nowrap">
+                        {kkegKurus > 0n ? formatTry(rec.kkeg_try) : "—"}
+                      </td>
+                      <td className="py-2.5 pl-3 pr-5 text-right font-mono tabular-nums text-slate-600 whitespace-nowrap">
+                        {vat2Kurus > 0n || stopajKurus > 0n ? (
+                          <div className="space-y-0.5">
+                            {vat2Kurus > 0n && (
+                              <div className="text-amber-700">
+                                KDV-2: {formatTry(rec.vat2_pending_try)}
+                              </div>
+                            )}
+                            {stopajKurus > 0n && (
+                              <div>
+                                Stopaj: {formatTry(rec.withholding_stopaj_try)}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>
