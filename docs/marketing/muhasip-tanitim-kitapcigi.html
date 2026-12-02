@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<title>Muhasip — Mali Müşavirlik Ofisleri İçin Otonom Muhasebe Platformu</title>
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body {
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+    color: #1E293B;
+    background: #E2E8F0;
+    line-height: 1.45;
+  }
+
+  .page {
+    width: 210mm;
+    height: 297mm;
+    background: #FFFFFF;
+    position: relative;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  /* Color Tokens */
+  :root {
+    --navy: #0F1E36;
+    --navy-mid: #1B3154;
+    --teal: #0D9488;
+    --teal-soft: #CCFBF1;
+    --teal-bg: #F0FDFA;
+    --gold: #C59B43;
+    --gold-bg: #FEFCE8;
+    --slate-bg: #F8FAFC;
+    --border: #E2E8F0;
+    --text-main: #1E293B;
+    --text-muted: #64748B;
+  }
+
+  /* PAGE 1 HERO */
+  .hero {
+    background: linear-gradient(135deg, #0B1628 0%, #13284A 65%, #0E3A4A 100%);
+    color: #FFFFFF;
+    padding: 13mm 16mm 11mm 16mm;
+    position: relative;
+  }
+
+  .hero-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 7.5mm;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .brand-mark {
+    width: 38px;
+    height: 38px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #14B8A6, #0D9488);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 20px;
+    color: #FFFFFF;
+    letter-spacing: -0.5px;
+    box-shadow: 0 4px 12px rgba(13, 148, 136, 0.35);
+  }
+
+  .brand-name {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+  }
+
+  .brand-sub {
+    font-size: 10px;
+    color: #94A3B8;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    margin-top: -2px;
+  }
+
+  .hero-badge {
+    border: 1px solid rgba(20, 184, 166, 0.5);
+    background: rgba(20, 184, 166, 0.14);
+    color: #5EEAD4;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 999px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+
+  .hero h1 {
+    font-size: 29px;
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: -0.5px;
+    max-width: 165mm;
+    margin-bottom: 5mm;
+  }
+
+  .hero h1 span {
+    color: #2DD4BF;
+  }
+
+  .hero-desc {
+    font-size: 12.5px;
+    color: #CBD5E1;
+    max-width: 158mm;
+    line-height: 1.5;
+    margin-bottom: 5mm;
+  }
+
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5mm;
+  }
+
+  .kpi-card {
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+    padding: 4.5mm 5mm;
+  }
+
+  .kpi-val {
+    font-size: 21px;
+    font-weight: 800;
+    color: #2DD4BF;
+    margin-bottom: 2px;
+  }
+
+  .kpi-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #F1F5F9;
+  }
+
+  .kpi-sub {
+    font-size: 9.5px;
+    color: #94A3B8;
+    margin-top: 2px;
+  }
+
+  /* BODY CONTAINER */
+  .content {
+    padding: 8mm 16mm 6mm 16mm;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .section-kicker {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: #0D9488;
+    text-transform: uppercase;
+    letter-spacing: 1.4px;
+    margin-bottom: 2px;
+  }
+
+  .section-title {
+    font-size: 17px;
+    font-weight: 800;
+    color: #0F1E36;
+    margin-bottom: 5mm;
+    letter-spacing: -0.2px;
+  }
+
+  /* 4-STEP WORKFLOW */
+  .flow-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 3.5mm;
+    margin-bottom: 6mm;
+  }
+
+  .flow-step {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-top: 3px solid #0D9488;
+    border-radius: 8px;
+    padding: 4mm;
+    position: relative;
+  }
+
+  .step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: #0F1E36;
+    color: #FFFFFF;
+    font-size: 11px;
+    font-weight: 800;
+    margin-bottom: 3mm;
+  }
+
+  .flow-step h3 {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #0F1E36;
+    margin-bottom: 2mm;
+    line-height: 1.3;
+  }
+
+  .flow-step p {
+    font-size: 9.8px;
+    color: #475569;
+    line-height: 1.45;
+  }
+
+  /* 2x2 VALUE CARDS */
+  .cards-2x2 {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4.5mm;
+  }
+
+  .info-card {
+    border: 1px solid #E2E8F0;
+    border-radius: 9px;
+    padding: 4.5mm 5mm;
+    background: #FFFFFF;
+  }
+
+  .info-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 2mm;
+  }
+
+  .dot-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: #F0FDFA;
+    border: 1px solid #99F6E4;
+    color: #0D9488;
+    font-weight: 800;
+    font-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .info-card h4 {
+    font-size: 12px;
+    font-weight: 700;
+    color: #0F1E36;
+  }
+
+  .info-card p {
+    font-size: 10.2px;
+    color: #475569;
+    line-height: 1.48;
+  }
+
+  /* PAGE HEADER FOR PAGE 2 & 3 */
+  .page-header {
+    background: #0F1E36;
+    color: #FFFFFF;
+    padding: 7mm 16mm;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .page-header-left {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+
+  .mini-mark {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: #0D9488;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 13px;
+  }
+
+  .page-header-title {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+  }
+
+  .page-header-right {
+    font-size: 10px;
+    color: #94A3B8;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+
+  /* PAGE 2 LAYOUT */
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6mm;
+    margin-bottom: 6mm;
+  }
+
+  .feature-box {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 5mm 5.5mm;
+  }
+
+  .feature-box h3 {
+    font-size: 12.5px;
+    font-weight: 800;
+    color: #0F1E36;
+    margin-bottom: 3mm;
+    padding-bottom: 2mm;
+    border-bottom: 1.5px solid #E2E8F0;
+  }
+
+  .check-list {
+    list-style: none;
+  }
+
+  .check-list li {
+    font-size: 10.2px;
+    color: #334155;
+    padding: 1.4mm 0 1.4mm 15px;
+    position: relative;
+    line-height: 1.42;
+  }
+
+  .check-list li::before {
+    content: "✓";
+    position: absolute;
+    left: 0;
+    top: 1.3mm;
+    color: #0D9488;
+    font-weight: 800;
+    font-size: 11px;
+  }
+
+  .check-list li strong {
+    color: #0F1E36;
+  }
+
+  .security-banner {
+    background: linear-gradient(135deg, #0F1E36 0%, #163052 100%);
+    color: #FFFFFF;
+    border-radius: 10px;
+    padding: 5.5mm 6.5mm;
+    margin-bottom: 6mm;
+  }
+
+  .security-banner-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 3.5mm;
+  }
+
+  .security-banner h3 {
+    font-size: 13px;
+    font-weight: 800;
+    color: #2DD4BF;
+  }
+
+  .kvkk-pill {
+    background: rgba(45, 212, 191, 0.16);
+    border: 1px solid rgba(45, 212, 191, 0.45);
+    color: #99F6E4;
+    font-size: 9px;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 999px;
+    letter-spacing: 0.6px;
+  }
+
+  .sec-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4.5mm;
+  }
+
+  .sec-item h4 {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #F8FAFC;
+    margin-bottom: 1.5mm;
+  }
+
+  .sec-item p {
+    font-size: 9.5px;
+    color: #CBD5E1;
+    line-height: 1.42;
+  }
+
+  /* COMPARISON TABLE */
+  .comp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid #E2E8F0;
+  }
+
+  .comp-table th {
+    background: #F1F5F9;
+    color: #0F1E36;
+    font-weight: 700;
+    text-align: left;
+    padding: 2.8mm 3.5mm;
+    border-bottom: 1.5px solid #CBD5E1;
+  }
+
+  .comp-table th.hl {
+    background: #0D9488;
+    color: #FFFFFF;
+  }
+
+  .comp-table td {
+    padding: 2.5mm 3.5mm;
+    border-bottom: 1px solid #E2E8F0;
+    color: #334155;
+  }
+
+  .comp-table td.hl-cell {
+    background: #F0FDFA;
+    color: #0F1E36;
+    font-weight: 600;
+  }
+
+  .comp-table tr:last-child td {
+    border-bottom: none;
+  }
+
+  /* PAGE 3 PRICING */
+  .pricing-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 3.5mm;
+    margin-bottom: 6mm;
+  }
+
+  .price-card {
+    border: 1.5px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 4.5mm 4mm;
+    background: #FFFFFF;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+
+  .price-card.featured {
+    border: 2px solid #0D9488;
+    background: #F0FDFA;
+    box-shadow: 0 6px 18px rgba(13, 148, 136, 0.12);
+  }
+
+  .popular-tag {
+    position: absolute;
+    top: -9px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #0D9488;
+    color: #FFFFFF;
+    font-size: 8.5px;
+    font-weight: 800;
+    padding: 2px 10px;
+    border-radius: 999px;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .tier-name {
+    font-size: 13px;
+    font-weight: 800;
+    color: #0F1E36;
+    margin-bottom: 1mm;
+  }
+
+  .tier-sub {
+    font-size: 9.2px;
+    color: #64748B;
+    margin-bottom: 3.5mm;
+  }
+
+  .tier-price {
+    font-size: 19px;
+    font-weight: 800;
+    color: #0F1E36;
+    letter-spacing: -0.5px;
+    line-height: 1.1;
+  }
+
+  .tier-price span {
+    font-size: 9.5px;
+    font-weight: 600;
+    color: #64748B;
+  }
+
+  .tier-unit {
+    font-size: 9.2px;
+    font-weight: 700;
+    color: #0D9488;
+    margin-top: 1.5mm;
+    margin-bottom: 3.5mm;
+    padding-bottom: 3mm;
+    border-bottom: 1px solid #CBD5E1;
+  }
+
+  .tier-list {
+    list-style: none;
+    flex: 1;
+  }
+
+  .tier-list li {
+    font-size: 9.4px;
+    color: #334155;
+    padding: 1.2mm 0 1.2mm 13px;
+    position: relative;
+    line-height: 1.35;
+  }
+
+  .tier-list li::before {
+    content: "•";
+    position: absolute;
+    left: 2px;
+    color: #0D9488;
+    font-weight: 900;
+  }
+
+  /* FOUNDER OFFER & ROI */
+  .offer-strip {
+    background: linear-gradient(135deg, #FEFCE8 0%, #FEF3C7 100%);
+    border: 1.5px solid #D97706;
+    border-radius: 10px;
+    padding: 4.5mm 5.5mm;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6mm;
+    margin-bottom: 6mm;
+  }
+
+  .offer-left h3 {
+    font-size: 12.5px;
+    font-weight: 800;
+    color: #92400E;
+    margin-bottom: 1.5mm;
+  }
+
+  .offer-left p {
+    font-size: 10px;
+    color: #78350F;
+    line-height: 1.45;
+  }
+
+  .offer-badge {
+    background: #0F1E36;
+    color: #FDE68A;
+    padding: 3.5mm 5mm;
+    border-radius: 8px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+
+  .offer-badge .big {
+    font-size: 15px;
+    font-weight: 800;
+    display: block;
+  }
+
+  .offer-badge .small {
+    font-size: 9px;
+    color: #CBD5E1;
+  }
+
+  .roi-box {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 5mm 5.5mm;
+    margin-bottom: 6mm;
+  }
+
+  .roi-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 6mm;
+    align-items: center;
+  }
+
+  .roi-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 3.5mm;
+  }
+
+  .bar-row-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    font-weight: 700;
+    color: #0F1E36;
+    margin-bottom: 1.5mm;
+  }
+
+  .bar-track {
+    height: 11px;
+    background: #E2E8F0;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .bar-fill-old {
+    height: 100%;
+    width: 100%;
+    background: #94A3B8;
+    border-radius: 999px;
+  }
+
+  .bar-fill-new {
+    height: 100%;
+    width: 20%;
+    background: linear-gradient(90deg, #0D9488, #14B8A6);
+    border-radius: 999px;
+  }
+
+  .roi-highlight {
+    background: #0F1E36;
+    color: #FFFFFF;
+    border-radius: 8px;
+    padding: 4.5mm 5mm;
+  }
+
+  .roi-highlight .roi-num {
+    font-size: 20px;
+    font-weight: 800;
+    color: #2DD4BF;
+    margin-bottom: 1.5mm;
+  }
+
+  .roi-highlight p {
+    font-size: 9.8px;
+    color: #CBD5E1;
+    line-height: 1.45;
+  }
+
+  /* CTA FOOTER BOX */
+  .cta-box {
+    background: linear-gradient(135deg, #0B1628 0%, #13284A 100%);
+    color: #FFFFFF;
+    border-radius: 10px;
+    padding: 5.5mm 6.5mm;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: auto;
+  }
+
+  .cta-box h3 {
+    font-size: 14px;
+    font-weight: 800;
+    margin-bottom: 1.5mm;
+  }
+
+  .cta-box p {
+    font-size: 10px;
+    color: #CBD5E1;
+  }
+
+  .cta-contact {
+    text-align: right;
+    font-size: 10.2px;
+    line-height: 1.6;
+    color: #E2E8F0;
+  }
+
+  .cta-contact strong {
+    color: #2DD4BF;
+  }
+
+  /* PAGE FOOTER */
+  .page-footer {
+    padding: 3.5mm 16mm;
+    border-top: 1px solid #E2E8F0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 9px;
+    color: #64748B;
+    background: #FFFFFF;
+  }
+</style>
+</head>
+<body>
+
+<!-- ==================== SAYFA 1 ==================== -->
+<div class="page">
+  <div class="hero">
+    <div class="hero-top">
+      <div class="brand">
+        <div class="brand-mark">M</div>
+        <div>
+          <div class="brand-name">MUHASİP</div>
+          <div class="brand-sub">Otonom Muhasebe Motoru</div>
+        </div>
+      </div>
+      <div class="hero-badge">SMMM Ofisleri İçin Yeni Nesil SaaS</div>
+    </div>
+
+    <h1>Evrak Girişini <span>Otonomlaştırın</span>,<br>Mali Müşavirliğe Odaklanın.</h1>
+    <p class="hero-desc">
+      Muhasip; mükelleflerinizin vergi levhasındaki NACE kodunu, şirket alışkanlıklarını ve güncel Türk vergi mevzuatını birlikte yorumlayarak fiş, e-Fatura, kira, SGK ve banka evraklarınızı saniyeler içinde <strong>Luca ve GİB BDP'ye hazır</strong> yevmiye kayıtlarına dönüştürür.
+    </p>
+
+    <div class="kpi-row">
+      <div class="kpi-card">
+        <div class="kpi-val">%70'e Varan</div>
+        <div class="kpi-label">Evrak İşleme Tasarrufu</div>
+        <div class="kpi-sub">Ayın 24–28'inde mesaisiz KDV kapanışı</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-val">%100 Yerel</div>
+        <div class="kpi-label">KVKK & Veri Egemenliği</div>
+        <div class="kpi-sub">Yurt dışı AI API yok, veri dışarı çıkmaz</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-val">Birebir Uyum</div>
+        <div class="kpi-label">Luca & GİB BDP Çıktısı</div>
+        <div class="kpi-sub">Mevcut alt hesap planınızla tam eşleşme</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="content">
+    <div class="section-kicker">4 Adımda Kesintisiz İş Akışı</div>
+    <div class="section-title">Vergi Levhasından Onaylı Yevmiye Fişine Nasıl Çalışır?</div>
+
+    <div class="flow-grid">
+      <div class="flow-step">
+        <div class="step-num">1</div>
+        <h3>Vergi Levhası &amp; Profil</h3>
+        <p>Mükellefin vergi levhası yüklenir; VKN/TCKN, NACE kodu ve mevcut <strong>Luca Hesap Planı</strong> tek tıkla içeri alınır.</p>
+      </div>
+      <div class="flow-step">
+        <div class="step-num">2</div>
+        <h3>Toplu Evrak Girişi</h3>
+        <p>e-Fatura XML/ZIP, taranmış fiş, kira dekontu, SGK tahakkuku ve Excel ekstreleri sürükle-bırak ile sisteme atılır.</p>
+      </div>
+      <div class="flow-step">
+        <div class="step-num">3</div>
+        <h3>Mevzuat &amp; Onay Kuyruğu</h3>
+        <p>NACE + firma hafızası + vergi kuralları uygulanır. Şüpheli kayıtlar SMMM onay ekranına düşer ve düzeltmeler öğrenilir.</p>
+      </div>
+      <div class="flow-step">
+        <div class="step-num">4</div>
+        <h3>Luca &amp; GİB Aktarımı</h3>
+        <p>Borç=Alacak ve e-Defter ön denetiminden geçen fişler tek tıkla <strong>Luca Excel</strong> veya <strong>GİB BDP XML</strong> olarak indirilir.</p>
+      </div>
+    </div>
+
+    <div class="section-kicker">Ofislerin Gerçek Sorunlarına Kesin Çözüm</div>
+    <div class="section-title">Neden Klasik Programlar Yetmiyor, Muhasip Ne Değiştiriyor?</div>
+
+    <div class="cards-2x2">
+      <div class="info-card">
+        <div class="info-card-head">
+          <span class="dot-icon">01</span>
+          <h4>NACE Koduna &amp; Firmaya Göre Akıllı Ayrım</h4>
+        </div>
+        <p>Nakliye şirketinde akaryakıt <strong>740 (%100 gider)</strong> iken, yazılım şirketinde otomatik <strong>%70 gider + %30 KKEG (matrah ve KDV)</strong> olarak bölünür. Mali müşavirin bir kez onayladığı tedarikçi kuralı o şirket için kalıcı öğrenilir.</p>
+      </div>
+
+      <div class="info-card">
+        <div class="info-card-head">
+          <span class="dot-icon">02</span>
+          <h4>Mevcut Luca Düzeninizi Bozmaz</h4>
+        </div>
+        <p>Mükelleflerinizin Luca'da zaten kurulu olan <code>120</code>, <code>320</code>, <code>191</code>, <code>770</code> alt hesap planını CSV/Excel ile içeri alır. Yeni cari geldiğinde numaralama düzeninize uygun sonraki kodu otomatik önerir.</p>
+      </div>
+
+      <div class="info-card">
+        <div class="info-card-head">
+          <span class="dot-icon">03</span>
+          <h4>Hata ve Ceza Önleyici Ön Denetim</h4>
+        </div>
+        <p>Yanlış mükellef klasörüne atılan fatura, mükerrer ETTN/fiş, e-Defter <em>1 Belge = 1 Fiş</em> ihlali, 7491 sayılı KDV-2 ödeme şartı ve kuruş yuvarlama hataları aktarım öncesinde otomatik yakalanır.</p>
+      </div>
+
+      <div class="info-card">
+        <div class="info-card-head">
+          <span class="dot-icon">04</span>
+          <h4>Tek Tuşla Çoklu Mükellef Yönetimi</h4>
+        </div>
+        <p>Bilanço (TDHP), İşletme Defteri ve Serbest Meslek mükelleflerinizi tek panelden personel bazlı yönetin. Hangi mükellefin evrakı eksik, hangisi onayda, hangisi aktarıldı anlık görün.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="page-footer">
+    <span><strong>MUHASİP</strong> — Mali Müşavirlik Ofisleri İçin Otonom Muhasebe Platformu</span>
+    <span>Sayfa 1 / 3</span>
+  </div>
+</div>
+
+<!-- ==================== SAYFA 2 ==================== -->
+<div class="page">
+  <div class="page-header">
+    <div class="page-header-left">
+      <div class="mini-mark">M</div>
+      <div class="page-header-title">MUHASİP — Teknik Derinlik, Mevzuat &amp; Güvenlik</div>
+    </div>
+    <div class="page-header-right">Türk Vergi Mevzuatına Tam Uyum</div>
+  </div>
+
+  <div class="content">
+    <div class="section-kicker">Türkiye Mevzuatı İçin Sıfırdan Tasarlandı</div>
+    <div class="section-title">Kapsamlı Vergi Motoru &amp; Gerçek Ofis Formatları</div>
+
+    <div class="two-col">
+      <div class="feature-box">
+        <h3>Türk Vergi &amp; Muhasebe Kural Motoru</h3>
+        <ul class="check-list">
+          <li><strong>Binek Otomobil Kısıtlamaları:</strong> %70 gider / %30 KKEG (hem matrah hem KDV), aylık kira tavanı, sıfır araç ÖTV+KDV seçimlik hakkı ve <strong>kıst amortisman</strong>.</li>
+          <li><strong>Rent-a-Car / Taksi Muafiyeti:</strong> GVK md. 40/5–7 kapsamındaki NACE kodlarında kısıtlama muafiyeti.</li>
+          <li><strong>7491 Sayılı Kanun (KDV-2):</strong> Tevkifatlı alışlarda ödeme şartlı KDV-2 tutarının ayrı <code>191</code> alt hesabında takibi.</li>
+          <li><strong>Nazım Hesap &amp; Kuruş Denkliği:</strong> Dengeli <code>950/951</code> KKEG çifti ve çoklu KDV oranlarında (%1 / %10 / %20) hatasız kuruş dağıtımı.</li>
+          <li><strong>Geç Gelen Faturalar (KDVK 29/3):</strong> Belge tarihi ile kayıt döneminin ayrı yönetimi.</li>
+          <li><strong>Güncel Mevzuat Paketleri:</strong> Yıl içi değişen KDV, asgari ücret, stopaj, damga vergisi, FGK (%10), Asgari KV (%10) ve GEKAP parametreleri.</li>
+        </ul>
+      </div>
+
+      <div class="feature-box">
+        <h3>Desteklenen Evrak &amp; Ofis Modülleri</h3>
+        <ul class="check-list">
+          <li><strong>Yapısal e-Belgeler:</strong> UBL-TR e-Fatura, e-Arşiv, e-SMM, e-Müstahsil XML ve toplu <strong>ZIP/RAR</strong> paketleri.</li>
+          <li><strong>Taranmış Fiş &amp; Faturalar:</strong> Buruşuk yazar kasa fişleri, çok sayfalı taranmış PDF'ler (tek PDF'te onlarca fiş otomatik ayrıştırma).</li>
+          <li><strong>Excel &amp; Banka:</strong> Eski <code>.xls</code>, <code>.xlsx</code>, <code>.csv</code> (Türkçe CP1254/UTF-8), banka ekstreleri ve Z-raporu listeleri.</li>
+          <li><strong>SGK, Kira &amp; Demirbaş:</strong> SGK tahakkuk fişleri, kira stopaj brüt-net dönüşümü ve amortisman tabloları.</li>
+          <li><strong>Ofis Güvenlik Kasası (Faz 2):</strong> GİB/SGK/İTO şifreleri ve <strong>Mali Mühür bitiş uyarıları</strong> + E-Tebligat süre takibi.</li>
+          <li><strong>Çift Çıktı Özgürlüğü:</strong> <strong>Luca</strong> delta-only fiş aktarımı ve <strong>GİB BDP</strong> beyanname XML üretimi.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="security-banner">
+      <div class="security-banner-head">
+        <h3>KVKK &amp; Banka Düzeyinde Veri Güvenliği</h3>
+        <span class="kvkk-pill">%100 YEREL YAPAY ZEKA — SIFIR DIŞ API</span>
+      </div>
+      <div class="sec-grid">
+        <div class="sec-item">
+          <h4>Verileriniz Yurt Dışına Çıkmaz</h4>
+          <p>OpenAI, Google gibi üçüncü parti bulut AI servisleri kullanılmaz. Tüm OCR ve yapay zeka modelleri kendi güvenli sunucularımızda çalışır.</p>
+        </div>
+        <div class="sec-item">
+          <h4>Veritabanı Düzeyinde İzolasyon</h4>
+          <p>PostgreSQL Row-Level Security (RLS) ve bileşik anahtarlar ile her ofisin verisi matematiksel olarak izoledir; çapraz erişim imkânsızdır.</p>
+        </div>
+        <div class="sec-item">
+          <h4>Şifreli Arşiv &amp; Denetim İzi</h4>
+          <p>Tüm evraklar AES-256 şifreli saklanır. Hangi belge hangi fişi üretti, kim ne zaman onayladı değiştirilemez denetim izinde tutulur.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-kicker">Ölçülebilir Fark</div>
+    <div class="section-title">Geleneksel Ofis Süreci vs. Muhasip</div>
+
+    <table class="comp-table">
+      <thead>
+        <tr>
+          <th style="width: 24%;">Süreç Adımı</th>
+          <th style="width: 36%;">Geleneksel Manuel Yöntem</th>
+          <th class="hl" style="width: 40%;">Muhasip ile Otonom Süreç</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Fiş &amp; Fatura Girişi</strong></td>
+          <td>Tek tek elle okuma, kalem ayırma ve hesap kodu arama</td>
+          <td class="hl-cell">Toplu sürükle-bırak → saniyeler içinde otomatik taslak fiş</td>
+        </tr>
+        <tr>
+          <td><strong>Binek Araç / KKEG</strong></td>
+          <td>Excel'de ayrı hesaplama, unutulma ve vergi cezası riski</td>
+          <td class="hl-cell">%70/%30 matrah + KDV + 950/951 + kıst amortisman otomatik</td>
+        </tr>
+        <tr>
+          <td><strong>Mükerrer / Yanlış Evrak</strong></td>
+          <td>Ay sonunda mizan kontrolünde geç fark edilme</td>
+          <td class="hl-cell">Yükleme anında ETTN, VKN sahiplik ve çift fiş engeli</td>
+        </tr>
+        <tr>
+          <td><strong>Kontrol &amp; Onay</strong></td>
+          <td>Yüzlerce fişin arasından rastgele kontrol</td>
+          <td class="hl-cell">Yalnızca düşük güvenli kayıtlar SMMM onay kuyruğunda</td>
+        </tr>
+        <tr>
+          <td><strong>KDV Haftası (20–28)</strong></td>
+          <td>Gece mesaileri, yüksek stres ve personel darboğazı</td>
+          <td class="hl-cell">Günlük düzenli akış, tek tıkla Luca / GİB BDP aktarımı</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="page-footer">
+    <span><strong>MUHASİP</strong> — Rust Çekirdekli Yüksek Güvenlikli Muhasebe Otomasyonu</span>
+    <span>Sayfa 2 / 3</span>
+  </div>
+</div>
+
+<!-- ==================== SAYFA 3 ==================== -->
+<div class="page">
+  <div class="page-header">
+    <div class="page-header-left">
+      <div class="mini-mark">M</div>
+      <div class="page-header-title">MUHASİP — Abonelik Paketleri &amp; Yatırım Getirisi (ROI)</div>
+    </div>
+    <div class="page-header-right">Şeffaf Fiyatlandırma • 2026</div>
+  </div>
+
+  <div class="content">
+    <div class="section-kicker">Ofisinizin Ölçeğine Göre Esnek Planlar</div>
+    <div class="section-title">Şeffaf Aylık Abonelik Paketleri <span style="font-size: 11px; font-weight: 500; color: #64748B;">(Tüm fiyatlara KDV hariçtir)</span></div>
+
+    <div class="pricing-grid">
+      <div class="price-card">
+        <div class="tier-name">Ofis 30</div>
+        <div class="tier-sub">Butik SMMM Ofisleri</div>
+        <div class="tier-price">12.000 ₺ <span>/ ay</span></div>
+        <div class="tier-unit">~400 ₺ / mükellef</div>
+        <ul class="tier-list">
+          <li><strong>30</strong> mükellefe kadar</li>
+          <li><strong>3</strong> ofis kullanıcısı</li>
+          <li>Sınırsız XML / Excel evrak</li>
+          <li><strong>2.500</strong> OCR / AI fiş-fatura</li>
+          <li>Luca &amp; GİB BDP çıktısı</li>
+          <li>Firma öğrenen hafızası</li>
+        </ul>
+      </div>
+
+      <div class="price-card featured">
+        <div class="popular-tag">En Popüler</div>
+        <div class="tier-name">Ofis 75</div>
+        <div class="tier-sub">Büyüyen Ofisler</div>
+        <div class="tier-price">24.000 ₺ <span>/ ay</span></div>
+        <div class="tier-unit">~320 ₺ / mükellef</div>
+        <ul class="tier-list">
+          <li><strong>75</strong> mükellefe kadar</li>
+          <li><strong>6</strong> ofis kullanıcısı</li>
+          <li>Sınırsız XML / Excel evrak</li>
+          <li><strong>7.500</strong> OCR / AI fiş-fatura</li>
+          <li>Öncelikli GPU işleme</li>
+          <li>Banka &amp; Şifreli Kasa (Faz 2)</li>
+        </ul>
+      </div>
+
+      <div class="price-card">
+        <div class="tier-name">Ofis 150</div>
+        <div class="tier-sub">Yüksek Hacimli Ofisler</div>
+        <div class="tier-price">42.000 ₺ <span>/ ay</span></div>
+        <div class="tier-unit">~280 ₺ / mükellef</div>
+        <ul class="tier-list">
+          <li><strong>150</strong> mükellefe kadar</li>
+          <li><strong>12</strong> ofis kullanıcısı</li>
+          <li>Sınırsız XML / Excel evrak</li>
+          <li><strong>15.000</strong> OCR / AI fiş-fatura</li>
+          <li>Mükellef portalı &amp; botlar</li>
+          <li>Öncelikli telefon desteği</li>
+        </ul>
+      </div>
+
+      <div class="price-card">
+        <div class="tier-name">Kurumsal</div>
+        <div class="tier-sub">YMM &amp; Büyük Ofisler</div>
+        <div class="tier-price">65.000 ₺+ <span>/ ay</span></div>
+        <div class="tier-unit">Özel Ölçeklendirme</div>
+        <ul class="tier-list">
+          <li><strong>250+</strong> mükellef kapasitesi</li>
+          <li><strong>Sınırsız</strong> ofis kullanıcısı</li>
+          <li>Size özel izole GPU kaynağı</li>
+          <li>Yerinde (On-Prem) seçeneği</li>
+          <li>Özel entegratör bağlantıları</li>
+          <li>SLA &amp; özel hesap yöneticisi</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="offer-strip">
+      <div class="offer-left">
+        <h3>Kurucu Ofis (Erken Erişim) &amp; Yıllık Ödeme Avantajı</h3>
+        <p>
+          <strong>İlk 10 Kurucu Ofis</strong> için ilk 6 ay <strong>%33 erken erişim indirimi</strong> (Ofis 30 paketi yalnızca <strong>8.000 ₺/ay</strong>), ücretsiz Luca Hesap Planı geçiş desteği ve birebir ofis eğitimi dahildir. Yıllık peşin aboneliklerde tüm paketlerde <strong>2 ay ücretsiz</strong> kullanım sunulur. Ay sonu KDV yoğunluğunda kotanız dolsa dahi sistem sizi kilitlemez (<strong>%15 esnek tampon</strong>).
+        </p>
+      </div>
+      <div class="offer-badge">
+        <span class="big">2 AY HEDİYE</span>
+        <span class="small">Yıllık Peşin Ödemede</span>
+      </div>
+    </div>
+
+    <div class="roi-box">
+      <div class="section-kicker" style="margin-bottom: 1mm;">Neden Kendini İlk Haftadan Öder?</div>
+      <div class="section-title" style="margin-bottom: 4mm;">30 Mükellefli Bir Ofis İçin Aylık Maliyet Karşılaştırması</div>
+      <div class="roi-grid">
+        <div class="roi-bars">
+          <div>
+            <div class="bar-row-label" style="gap: 8px;">
+              <span>1 Yardımcı Personel (Maaş + SGK + Yemek)</span>
+              <span>~60.000 ₺ / ay</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill-old"></div></div>
+          </div>
+          <div>
+            <div class="bar-row-label">
+              <span>Muhasip Ofis 30 Paketi (7/24 Kesintisiz Otomasyon)</span>
+              <span style="color: #0D9488;">12.000 ₺ / ay</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill-new"></div></div>
+          </div>
+        </div>
+        <div class="roi-highlight">
+          <div class="roi-num">~48.000 ₺ / ay Tasarruf</div>
+          <p>
+            Bir yardımcı personelin <strong>beşte biri maliyetle</strong> evrak işleme kapasitenizi katlayın; mevcut ekibinizle yeni mükellef kabul ederek ofis cironuzu büyütün.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div class="cta-box">
+      <div>
+        <h3>15 Dakikada Kendi Evraklarınızla Canlı Demo</h3>
+        <p>Kendi mükelleflerinizin anonimleştirilmiş 10 faturasını birlikte işleyelim;<br>Luca'ya aktarıma hazır yevmiye fişlerini canlı görün.</p>
+      </div>
+      <div class="cta-contact">
+        <div><strong>Web:</strong> www.muhasip.com.tr</div>
+        <div><strong>E-posta:</strong> iletisim@muhasip.com.tr</div>
+        <div><strong>Telefon / WhatsApp:</strong> +90 (5XX) XXX XX XX</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="page-footer">
+    <span><strong>MUHASİP</strong> — KVKK Uyumlu, %100 Yerel Yapay Zeka Destekli Muhasebe Platformu</span>
+    <span>Sayfa 3 / 3</span>
+  </div>
+</div>
+
+</body>
+</html>
