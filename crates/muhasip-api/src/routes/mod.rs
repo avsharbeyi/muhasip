@@ -3,6 +3,7 @@ pub mod documents;
 pub mod exports;
 pub mod internal_jobs;
 pub mod phase2;
+pub mod phase3;
 pub mod vouchers;
 
 use axum::extract::State;
@@ -187,6 +188,22 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/companies/{company_id}/tax/corporate-calc",
             post(phase2::calculate_corporate_tax_route),
+        )
+        .route(
+            "/api/v1/companies/{company_id}/exports/kdv-iade",
+            post(phase3::export_kdv_iade),
+        )
+        .route(
+            "/api/v1/companies/{company_id}/analytics/sgk-incentives",
+            post(phase3::analyze_sgk_incentives_route),
+        )
+        .route(
+            "/api/v1/companies/{company_id}/analytics/risk-adat",
+            post(phase3::analyze_risk_adat_route),
+        )
+        .route(
+            "/api/v1/companies/{company_id}/analytics/tax-simulator",
+            post(phase3::tax_simulator_route),
         )
         .route("/api/v1/audit-logs", get(vouchers::list_audit_logs))
         .merge(internal_routes)
