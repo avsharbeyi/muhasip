@@ -16,3 +16,7 @@ uuid.workspace = true
 [dev-dependencies]
 calamine.workspace = true
 chrono.workspace = true
+muhasip-parsers = { path = "../muhasip-parsers" }
+muhasip-rules = { path = "../muhasip-rules" }
+muhasip-tax-params = { path = "../muhasip-tax-params" }
+zip.workspace = true

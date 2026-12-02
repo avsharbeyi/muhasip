@@ -377,10 +377,14 @@ dependencies = [
  "encoding_rs",
  "muhasip-domain",
  "muhasip-ledger",
+ "muhasip-parsers",
+ "muhasip-rules",
+ "muhasip-tax-params",
  "rust_decimal",
  "rust_xlsxwriter",
  "thiserror",
  "uuid",
+ "zip",
 ]
 
 [[package]]
