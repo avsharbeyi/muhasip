@@ -1,9 +1,11 @@
 pub mod companies;
 pub mod documents;
 pub mod exports;
+pub mod internal_jobs;
 pub mod vouchers;
 
 use axum::extract::State;
+use axum::middleware;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use muhasip_billing::{PlanLimits, TenantUsage};
@@ -93,6 +95,21 @@ async fn billing_status(
 
 /// Builds the complete `muhasip-api` Axum router with CORS and tracing middleware.
 pub fn build_router(state: AppState) -> Router {
+    let internal_routes = Router::new()
+        .route("/internal/jobs/lease", post(internal_jobs::lease_job))
+        .route(
+            "/internal/jobs/{job_id}/blob",
+            get(internal_jobs::download_job_blob),
+        )
+        .route(
+            "/internal/jobs/{job_id}/complete",
+            post(internal_jobs::complete_job),
+        )
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            internal_jobs::require_worker_token,
+        ));
+
     Router::new()
         .route("/health", get(health))
         .route("/api/v1/auth/login", post(login))
@@ -135,6 +152,7 @@ pub fn build_router(state: AppState) -> Router {
             post(exports::export_luca),
         )
         .route("/api/v1/audit-logs", get(vouchers::list_audit_logs))
+        .merge(internal_routes)
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
         .with_state(state)

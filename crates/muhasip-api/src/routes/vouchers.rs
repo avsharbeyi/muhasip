@@ -5,7 +5,7 @@ use muhasip_ledger::{verify_voucher_balance, ApprovalStatus, JournalEntry};
 use muhasip_rules::{ClassificationMemoryRule, MemoryStore};
 use uuid::Uuid;
 
-use crate::auth::AuthContext;
+use crate::auth::{AuthContext, Role};
 use crate::state::{default_mega_vendor_vkns, ApiError, AppState, AuditLogEntry};
 
 /// `GET /api/v1/companies/{company_id}/vouchers`
@@ -51,6 +51,12 @@ pub async fn approve_voucher(
             .iter_mut()
             .find(|v| v.id == voucher_id)
             .ok_or_else(|| ApiError::NotFound(format!("voucher {voucher_id} not found")))?;
+
+        if voucher.approval_status == ApprovalStatus::Exported {
+            return Err(ApiError::Conflict(
+                "already exported; reopen first".to_string(),
+            ));
+        }
 
         verify_voucher_balance(voucher)
             .map_err(|e| ApiError::BadRequest(format!("voucher balance check failed: {e}")))?;
@@ -149,6 +155,12 @@ pub async fn list_audit_logs(
     auth: AuthContext,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<AuditLogEntry>>, ApiError> {
+    if auth.role == Role::ClientReadOnly {
+        return Err(ApiError::Forbidden(
+            "ClientReadOnly role may not view audit logs".to_string(),
+        ));
+    }
+
     let store = state.store.read().expect("tenant store lock poisoned");
     let logs = store
         .audit_logs

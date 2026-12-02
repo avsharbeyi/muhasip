@@ -5,7 +5,7 @@ use std::sync::{Arc, RwLock};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use muhasip_billing::{PlanTier, TenantUsage};
 use muhasip_domain::{CompanyAccount, CompanyProfile, NormalizedDocument};
 use muhasip_export::{ExportedEntryRef, PreFlightIssue, PreFlightSeverity};
@@ -180,7 +180,7 @@ pub enum ExtractionJobType {
     OcrExtract,
 }
 
-/// Queued extraction/classification job record.
+/// Queued extraction/classification job record with lease fencing metadata.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExtractionJobRecord {
     pub id: Uuid,
@@ -190,7 +190,34 @@ pub struct ExtractionJobRecord {
     pub job_type: ExtractionJobType,
     pub status: String,
     pub payload: Value,
+    pub lease_token: Option<String>,
+    pub leased_by: Option<String>,
+    pub lease_expires_at: Option<DateTime<Utc>>,
+    pub attempt_count: u32,
+    pub confidence: Option<Decimal>,
+    pub result: Option<Value>,
     pub created_at: DateTime<Utc>,
+}
+
+/// Lease payload handed to a self-hosted `worker-ai` instance.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LeasedJob {
+    pub job_id: Uuid,
+    pub lease_token: String,
+    pub job_type: ExtractionJobType,
+    pub company_nace: String,
+    pub payload: Value,
+    pub download_path: String,
+}
+
+/// Response returned after a worker successfully completes a leased job.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CompletedJobSummary {
+    pub job_id: Uuid,
+    pub document_id: Uuid,
+    pub status: String,
+    pub document_status: DocumentStatus,
+    pub confidence: Decimal,
 }
 
 /// Export batch record storing exported entry references for delta-only Luca exports.
@@ -273,6 +300,7 @@ impl TenantStore {
 #[derive(Clone)]
 pub struct AppState {
     pub jwt: JwtService,
+    pub worker_token: String,
     pub tax_params: Arc<TaxParamRegistry>,
     pub rule_engine: Arc<RuleEngine>,
     pub storage: Arc<dyn ObjectStorage>,
@@ -290,11 +318,14 @@ impl AppState {
     pub fn with_demo_seed_and_storage(storage: Arc<dyn ObjectStorage>) -> Self {
         let secret = std::env::var("JWT_SECRET")
             .unwrap_or_else(|_| "muhasip-dev-jwt-secret-change-in-prod".to_string());
+        let worker_token = std::env::var("WORKER_TOKEN")
+            .unwrap_or_else(|_| "muhasip-dev-worker-token-change-in-prod".to_string());
         let tax_params = Arc::new(load_tax_params_with_fallback());
         let rule_engine = Arc::new(RuleEngine::new(load_nace_rules_with_fallback()));
 
         let state = Self {
             jwt: JwtService::new(secret),
+            worker_token,
             tax_params,
             rule_engine,
             storage,
@@ -349,6 +380,169 @@ impl AppState {
             tenant.usage.active_users = tenant.usage.active_users.saturating_add(1);
         }
         id
+    }
+
+    /// Atomically leases the oldest queued or lease-expired extraction job.
+    ///
+    /// Expired leases (`lease_expires_at < now`) are reclaimed with a fresh `lease_token`
+    /// and incremented `attempt_count`, fencing out any previous zombie worker.
+    pub fn lease_next_job(&self, worker_id: &str, lease_seconds: u64) -> Option<LeasedJob> {
+        let now = Utc::now();
+        let clamped_secs = lease_seconds.clamp(1, 3600) as i64;
+        let mut store = self.store.write().expect("tenant store lock poisoned");
+
+        // Locate the oldest eligible job (queued or expired lease).
+        let mut candidate: Option<((Uuid, Uuid), usize, DateTime<Utc>)> = None;
+        for (&key, jobs) in &store.extraction_jobs {
+            for (idx, job) in jobs.iter().enumerate() {
+                let is_eligible = job.status == "queued"
+                    || (job.status == "leased"
+                        && job.lease_expires_at.is_some_and(|exp| exp < now));
+                if !is_eligible {
+                    continue;
+                }
+                let replace = match candidate {
+                    None => true,
+                    Some((_, _, best_created)) => job.created_at < best_created,
+                };
+                if replace {
+                    candidate = Some((key, idx, job.created_at));
+                }
+            }
+        }
+
+        let (key, idx, _) = candidate?;
+        let lease_token = Uuid::new_v4().to_string();
+        let (job_id, company_id, job_type, payload) = {
+            let job = &mut store.extraction_jobs.get_mut(&key)?[idx];
+            job.status = "leased".to_string();
+            job.lease_token = Some(lease_token.clone());
+            job.leased_by = Some(worker_id.to_string());
+            job.lease_expires_at = Some(now + Duration::seconds(clamped_secs));
+            job.attempt_count = job.attempt_count.saturating_add(1);
+            (job.id, job.company_id, job.job_type, job.payload.clone())
+        };
+
+        let company_nace = store
+            .companies
+            .get(&company_id)
+            .map(|c| c.profile.primary_nace.clone())
+            .unwrap_or_default();
+
+        let download_path = format!("/internal/jobs/{job_id}/blob?lease_token={lease_token}");
+
+        Some(LeasedJob {
+            job_id,
+            lease_token,
+            job_type,
+            company_nace,
+            payload,
+            download_path,
+        })
+    }
+
+    /// Validates that `(job_id, lease_token)` matches an active, unexpired lease and returns
+    /// the object storage key for the job's backing file.
+    pub fn resolve_leased_blob_key(
+        &self,
+        job_id: Uuid,
+        lease_token: &str,
+    ) -> Result<String, ApiError> {
+        let now = Utc::now();
+        let store = self.store.read().expect("tenant store lock poisoned");
+
+        let job = store
+            .extraction_jobs
+            .values()
+            .flat_map(|jobs| jobs.iter())
+            .find(|j| j.id == job_id)
+            .ok_or_else(|| ApiError::NotFound(format!("job {job_id} not found")))?;
+
+        let active_lease = job.status == "leased"
+            && job.lease_token.as_deref() == Some(lease_token)
+            && job.lease_expires_at.is_some_and(|exp| exp >= now);
+        if !active_lease {
+            return Err(ApiError::Conflict(
+                "stale, expired, or invalid lease_token".to_string(),
+            ));
+        }
+
+        if let Some(storage_key) = job.payload.get("storage_key").and_then(|v| v.as_str()) {
+            return Ok(storage_key.to_string());
+        }
+
+        // Fallback for jobs (e.g., ClassifyItems) whose payload does not inline storage_key:
+        // resolve via DocumentRecord -> DocumentFileRecord.
+        let key = (job.tenant_id, job.company_id);
+        let file_id = store
+            .documents
+            .get(&key)
+            .and_then(|docs| docs.iter().find(|d| d.id == job.document_id))
+            .map(|d| d.file_id)
+            .ok_or_else(|| {
+                ApiError::NotFound(format!("document {} not found for job {job_id}", job.document_id))
+            })?;
+
+        store
+            .document_files
+            .get(&key)
+            .and_then(|files| files.iter().find(|f| f.id == file_id))
+            .map(|f| f.storage_key.clone())
+            .ok_or_else(|| {
+                ApiError::NotFound(format!("backing file {file_id} not found for job {job_id}"))
+            })
+    }
+
+    /// Completes a leased job if and only if `(job_id, lease_token)` matches the active lease.
+    ///
+    /// Stale or zombie workers presenting an old/expired `lease_token` receive `409 Conflict`.
+    pub fn complete_job(
+        &self,
+        job_id: Uuid,
+        lease_token: &str,
+        confidence: Decimal,
+        result: Value,
+    ) -> Result<CompletedJobSummary, ApiError> {
+        let now = Utc::now();
+        let mut store = self.store.write().expect("tenant store lock poisoned");
+
+        let (tenant_id, company_id, document_id) = {
+            let job = store
+                .extraction_jobs
+                .values_mut()
+                .flat_map(|jobs| jobs.iter_mut())
+                .find(|j| j.id == job_id)
+                .ok_or_else(|| ApiError::NotFound(format!("job {job_id} not found")))?;
+
+            let active_lease = job.status == "leased"
+                && job.lease_token.as_deref() == Some(lease_token)
+                && job.lease_expires_at.is_some_and(|exp| exp >= now);
+            if !active_lease {
+                return Err(ApiError::Conflict(
+                    "stale, expired, or invalid lease_token".to_string(),
+                ));
+            }
+
+            job.status = "completed".to_string();
+            job.confidence = Some(confidence);
+            job.result = Some(result);
+            job.lease_expires_at = None;
+            (job.tenant_id, job.company_id, job.document_id)
+        };
+
+        if let Some(docs) = store.documents.get_mut(&(tenant_id, company_id)) {
+            if let Some(doc) = docs.iter_mut().find(|d| d.id == document_id) {
+                doc.status = DocumentStatus::NeedsReview;
+            }
+        }
+
+        Ok(CompletedJobSummary {
+            job_id,
+            document_id,
+            status: "completed".to_string(),
+            document_status: DocumentStatus::NeedsReview,
+            confidence,
+        })
     }
 }
 

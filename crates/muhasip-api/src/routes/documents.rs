@@ -177,6 +177,12 @@ pub async fn upload_document(
                     "filename": filename,
                     "storage_key": storage_key,
                 }),
+                lease_token: None,
+                leased_by: None,
+                lease_expires_at: None,
+                attempt_count: 0,
+                confidence: None,
+                result: None,
                 created_at: now,
             });
 
@@ -413,6 +419,12 @@ fn process_xml_invoice(
                 job_type: ExtractionJobType::ClassifyItems,
                 status: "queued".to_string(),
                 payload: serde_json::to_value(&prompt).unwrap_or_else(|_| json!({})),
+                lease_token: None,
+                leased_by: None,
+                lease_expires_at: None,
+                attempt_count: 0,
+                confidence: None,
+                result: None,
                 created_at: now,
             });
         }
