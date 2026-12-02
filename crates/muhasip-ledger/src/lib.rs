@@ -1,5 +1,6 @@
 pub mod bank_reconcile;
 pub mod depreciation;
+pub mod fx_valuation;
 pub mod rounding;
 pub mod single_entry;
 pub mod trial_balance;
@@ -12,6 +13,10 @@ use thiserror::Error;
 pub use bank_reconcile::build_daily_bank_vouchers;
 pub use depreciation::{
     calculate_depreciation_schedule, AnnualDepreciationRow, FixedAssetInput, OtvKdvElection,
+};
+pub use fx_valuation::{
+    build_fx_valuation_entry, FxPosition, FxValuationDirection, FxValuationResult, FX_GAIN_ACCOUNT,
+    FX_LOSS_ACCOUNT,
 };
 pub use rounding::{round2, split_ratio_try};
 pub use single_entry::{

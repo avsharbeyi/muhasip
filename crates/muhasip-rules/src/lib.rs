@@ -1,3 +1,4 @@
+pub mod corporate_tax;
 pub mod engine;
 pub mod memory;
 pub mod nace;
@@ -5,6 +6,11 @@ pub mod nace;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+pub use corporate_tax::{
+    calculate_corporate_tax, calculate_fgk, CorporateTaxInput, CorporateTaxResult, FgkInput,
+    FgkResult, ASGARI_KV_RATE, DEFAULT_STANDARD_KV_RATE, EXPORT_DISCOUNT_POINTS, FGK_KKEG_RATE,
+    MANUFACTURING_DISCOUNT_POINTS,
+};
 pub use engine::{AiClassificationPrompt, ClassifiedLine, RuleEngine, RuleOutcome};
 pub use memory::{ClassificationMemoryRule, MemoryMatchScope, MemoryStore};
 pub use nace::{NaceRule, NaceRuleSet};
