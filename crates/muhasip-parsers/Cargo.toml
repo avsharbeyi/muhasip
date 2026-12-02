@@ -1,0 +1,11 @@
+[package]
+name = "muhasip-parsers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+encoding_rs.workspace = true
+muhasip-domain = { path = "../muhasip-domain" }
+thiserror.workspace = true
+zip.workspace = true
