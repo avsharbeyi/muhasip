@@ -2,6 +2,9 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 
+echo [0/3] Eski muhasip-api sureci varsa kapatiliyor...
+taskkill /F /IM muhasip-api.exe >nul 2>&1
+
 echo [1/3] MSI RTX 4060 Ollama SSH Tuneli aciliyor (127.0.0.1:11434 -> 192.168.1.103:11434)...
 start "Muhasip MSI Ollama Tunnel" /min ssh -N -i "C:\Users\Atmaca\.ssh\id_ed25519" -L 11434:127.0.0.1:11434 msi@192.168.1.103
 
