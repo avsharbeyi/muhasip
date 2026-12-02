@@ -15,6 +15,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  TrendingUp,
 } from "lucide-react";
 import {
   ApiClientError,
@@ -42,9 +43,16 @@ import {
 import { AuthSession } from "@/components/LoginView";
 import CompanyModal from "@/components/CompanyModal";
 import Phase2Panel from "@/components/Phase2Panel";
+import Phase3Panel from "@/components/Phase3Panel";
 import VoucherReviewPanel from "@/components/VoucherReviewPanel";
 
-type ActiveDashboardView = "vouchers" | "bank" | "tax" | "vault" | "audit";
+type ActiveDashboardView =
+  | "vouchers"
+  | "bank"
+  | "tax"
+  | "vault"
+  | "phase3"
+  | "audit";
 
 interface DashboardViewProps {
   session: AuthSession;
@@ -401,6 +409,21 @@ export default function DashboardView({
               </span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => setActiveView("phase3")}
+              className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                activeView === "phase3"
+                  ? "bg-white/12 text-white"
+                  : "text-slate-300 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <TrendingUp className="h-4 w-4 text-teal-300" />
+                KDV İade, Risk &amp; Simülatör
+              </span>
+            </button>
+
             {session.role !== "ClientReadOnly" && (
               <button
                 type="button"
@@ -491,7 +514,9 @@ export default function DashboardView({
                     ? "Vergi Hesapları (FGK %10 & Yurt İçi Asgari KV %10)"
                     : activeView === "vault"
                       ? "Şifreli Portal Kasası (AES-256) & E-Tebligat Takip"
-                      : "SMMM Ön Muhasebe & Onay Masası"}
+                      : activeView === "phase3"
+                        ? "KDV İade (.xlsx), 100/131 Adat Risk, SGK Teşvik & Vergi Simülatörü"
+                        : "SMMM Ön Muhasebe & Onay Masası"}
             </span>
           </div>
 
@@ -589,6 +614,14 @@ export default function DashboardView({
                 </div>
               )}
             </div>
+          ) : selectedCompany && activeView === "phase3" ? (
+            <Phase3Panel
+              key={selectedCompany.id}
+              token={session.token}
+              role={session.role}
+              company={selectedCompany}
+              onDataChanged={refreshAll}
+            />
           ) : selectedCompany &&
             (activeView === "bank" ||
               activeView === "tax" ||

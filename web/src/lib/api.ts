@@ -330,6 +330,137 @@ export interface ENotificationRecord {
   created_at: string;
 }
 
+// ---------------------------------------------------------------------------
+// Phase 3 DTOs (KDV İade XLSX, SGK Incentives, Adat/Risk, What-If Simulators)
+// ---------------------------------------------------------------------------
+
+export type KdvIadeKind = "indirilecek" | "yuklenilen";
+
+export interface YuklenilenKdvRow {
+  invoice_date: string;
+  invoice_no: string;
+  seller_title: string;
+  seller_vkn: string;
+  item_description: string;
+  net_amount_try: string;
+  total_vat_try: string;
+  loaded_vat_try: string;
+  period: string;
+}
+
+export interface ExportYuklenilenKdvRequest {
+  export_sales_try?: string;
+  max_vat_rate?: string;
+  rows?: YuklenilenKdvRow[];
+}
+
+export interface KdvIadeExportResult {
+  blob: Blob;
+  filename: string;
+  rowCount: number | null;
+  totalLoadedVatTry: string | null;
+  exceedsStatutoryCap: boolean | null;
+}
+
+export interface SgkEmployeeInput {
+  full_name: string;
+  gross_wage_try: string;
+  is_manufacturing_sector: boolean;
+  is_additional_hire_6111: boolean;
+  is_young_or_female: boolean;
+}
+
+export interface SgkIncentiveRequest {
+  employees: SgkEmployeeInput[];
+}
+
+export interface SgkIncentiveRecommendation {
+  full_name: string;
+  recommended_law: string;
+  monthly_savings_try: string;
+  annual_savings_try: string;
+  reason: string;
+}
+
+export interface SgkIncentiveReport {
+  employee_count: number;
+  total_monthly_savings_try: string;
+  total_annual_savings_try: string;
+  recommendations: SgkIncentiveRecommendation[];
+}
+
+export interface RiskAdatRequest {
+  annual_adat_interest_rate?: string;
+  days?: number;
+  cash_safe_threshold_try?: string;
+  cash_100_balance_try?: string;
+  partner_131_balance_try?: string;
+  bank_102_balance_try?: string;
+  carried_vat_190_try?: string;
+  monthly_sales_try?: string;
+}
+
+export interface FinancialRiskAlert {
+  code: string;
+  severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | string;
+  title: string;
+  detail: string;
+  estimated_tax_exposure_try: string;
+}
+
+export interface FinancialRiskReport {
+  adat_principal_try: string;
+  estimated_adat_interest_try: string;
+  estimated_adat_vat_try: string;
+  alerts: FinancialRiskAlert[];
+}
+
+export interface PassengerCarSimulationRequest {
+  base_cost_try: string;
+  otv_kdv_try: string;
+  acquisition_month: number;
+  corporate_tax_rate?: string;
+  document_date?: string;
+}
+
+export interface CarPurchaseOptionSummary {
+  option_name: string;
+  year1_direct_expense_deductible_try: string;
+  year1_direct_expense_kkeg_try: string;
+  year1_depreciation_deductible_try: string;
+  year1_depreciation_kkeg_try: string;
+  year1_total_deductible_try: string;
+  year1_total_kkeg_try: string;
+  year1_tax_shield_try: string;
+}
+
+export interface CarPurchaseSimulation {
+  acquisition_month: number;
+  year1_months: number;
+  expense_up_to_cap: CarPurchaseOptionSummary;
+  capitalize_to_254: CarPurchaseOptionSummary;
+  recommended_option: string;
+  year1_tax_shield_advantage_try: string;
+}
+
+export interface SahisVsLtdSimulationRequest {
+  annual_net_profit_try: string;
+  corporate_tax_rate?: string;
+  dividend_withholding_rate?: string;
+}
+
+export interface EntityComparisonSimulation {
+  annual_net_profit_try: string;
+  sahis_income_tax_try: string;
+  sahis_effective_rate: string;
+  ltd_corporate_tax_try: string;
+  ltd_dividend_withholding_try: string;
+  ltd_total_tax_try: string;
+  ltd_effective_rate: string;
+  recommended_entity: string;
+  tax_difference_try: string;
+}
+
 export class ApiClientError extends Error {
   status: number;
   issues?: PreFlightIssueDto[];
@@ -763,6 +894,227 @@ export async function createENotification(
   );
   if (!res.ok) throw await parseErrorResponse(res);
   return (await res.json()) as ENotificationRecord;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3 API Clients (KDV İade, SGK Teşvik, Mali Risk/Adat, Vergi Simülatörü)
+// ---------------------------------------------------------------------------
+
+/**
+ * Normalizes Turkish decimal inputs (e.g. "1.250.000,50" or "0,48") to standard
+ * dot-decimal strings accepted by Rust `rust_decimal::Decimal`.
+ */
+export function normalizeDecimalInput(raw: string): string {
+  const stripped = raw
+    .trim()
+    .replace(/\s+/g, "")
+    .replace(/[₺TLtl]/g, "");
+  if (!stripped) return "0";
+  if (stripped.includes(",") && stripped.includes(".")) {
+    return stripped.replace(/\./g, "").replace(",", ".");
+  }
+  if (stripped.includes(",")) {
+    return stripped.replace(",", ".");
+  }
+  return stripped;
+}
+
+export async function exportKdvIadeXlsx(
+  token: string,
+  companyId: string,
+  kind: KdvIadeKind,
+  yuklenilenOptions?: ExportYuklenilenKdvRequest
+): Promise<KdvIadeExportResult> {
+  const headers: Record<string, string> = {};
+  let body: string | undefined;
+
+  if (kind === "yuklenilen" && yuklenilenOptions) {
+    headers["Content-Type"] = "application/json";
+    const normalizedPayload: ExportYuklenilenKdvRequest = {
+      ...yuklenilenOptions,
+      export_sales_try:
+        yuklenilenOptions.export_sales_try !== undefined
+          ? normalizeDecimalInput(yuklenilenOptions.export_sales_try)
+          : undefined,
+      max_vat_rate:
+        yuklenilenOptions.max_vat_rate !== undefined
+          ? normalizeDecimalInput(yuklenilenOptions.max_vat_rate)
+          : undefined,
+    };
+    body = JSON.stringify(normalizedPayload);
+  }
+
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/companies/${companyId}/exports/kdv-iade?kind=${kind}`,
+    {
+      method: "POST",
+      headers: authHeaders(token, headers),
+      body,
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+
+  const disposition = res.headers.get("Content-Disposition") || "";
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const defaultName =
+    kind === "yuklenilen"
+      ? "yuklenilen_kdv_listesi.xlsx"
+      : "indirilecek_kdv_listesi.xlsx";
+  const filename = match?.[1] || defaultName;
+
+  const rowCountHeader = res.headers.get("x-kdv-iade-row-count");
+  const parsedRowCount =
+    rowCountHeader !== null && /^\d+$/.test(rowCountHeader.trim())
+      ? Number.parseInt(rowCountHeader.trim(), 10)
+      : null;
+
+  const totalLoadedVatTry = res.headers.get("x-kdv-iade-total-loaded-vat");
+  const exceedsCapHeader = res.headers.get("x-kdv-iade-exceeds-cap");
+  const exceedsStatutoryCap =
+    exceedsCapHeader === "true"
+      ? true
+      : exceedsCapHeader === "false"
+        ? false
+        : null;
+
+  const blob = await res.blob();
+  return {
+    blob,
+    filename,
+    rowCount: parsedRowCount,
+    totalLoadedVatTry,
+    exceedsStatutoryCap,
+  };
+}
+
+export async function analyzeSgkIncentives(
+  token: string,
+  companyId: string,
+  payload: SgkIncentiveRequest
+): Promise<SgkIncentiveReport> {
+  const normalizedPayload: SgkIncentiveRequest = {
+    employees: payload.employees.map((e) => ({
+      ...e,
+      gross_wage_try: normalizeDecimalInput(e.gross_wage_try),
+    })),
+  };
+
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/companies/${companyId}/analytics/sgk-incentives`,
+    {
+      method: "POST",
+      headers: authHeaders(token, { "Content-Type": "application/json" }),
+      body: JSON.stringify(normalizedPayload),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as SgkIncentiveReport;
+}
+
+export async function analyzeFinancialRisks(
+  token: string,
+  companyId: string,
+  payload: RiskAdatRequest = {}
+): Promise<FinancialRiskReport> {
+  const normalized: RiskAdatRequest = {};
+  if (payload.annual_adat_interest_rate !== undefined && payload.annual_adat_interest_rate.trim() !== "") {
+    normalized.annual_adat_interest_rate = normalizeDecimalInput(payload.annual_adat_interest_rate);
+  }
+  if (payload.days !== undefined && Number.isFinite(payload.days)) {
+    normalized.days = Math.max(0, Math.trunc(payload.days));
+  }
+  if (payload.cash_safe_threshold_try !== undefined && payload.cash_safe_threshold_try.trim() !== "") {
+    normalized.cash_safe_threshold_try = normalizeDecimalInput(payload.cash_safe_threshold_try);
+  }
+  if (payload.cash_100_balance_try !== undefined && payload.cash_100_balance_try.trim() !== "") {
+    normalized.cash_100_balance_try = normalizeDecimalInput(payload.cash_100_balance_try);
+  }
+  if (payload.partner_131_balance_try !== undefined && payload.partner_131_balance_try.trim() !== "") {
+    normalized.partner_131_balance_try = normalizeDecimalInput(payload.partner_131_balance_try);
+  }
+  if (payload.bank_102_balance_try !== undefined && payload.bank_102_balance_try.trim() !== "") {
+    normalized.bank_102_balance_try = normalizeDecimalInput(payload.bank_102_balance_try);
+  }
+  if (payload.carried_vat_190_try !== undefined && payload.carried_vat_190_try.trim() !== "") {
+    normalized.carried_vat_190_try = normalizeDecimalInput(payload.carried_vat_190_try);
+  }
+  if (payload.monthly_sales_try !== undefined && payload.monthly_sales_try.trim() !== "") {
+    normalized.monthly_sales_try = normalizeDecimalInput(payload.monthly_sales_try);
+  }
+
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/companies/${companyId}/analytics/risk-adat`,
+    {
+      method: "POST",
+      headers: authHeaders(token, { "Content-Type": "application/json" }),
+      body: JSON.stringify(normalized),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as FinancialRiskReport;
+}
+
+export async function simulatePassengerCar(
+  token: string,
+  companyId: string,
+  payload: PassengerCarSimulationRequest
+): Promise<CarPurchaseSimulation> {
+  const body = {
+    mode: "passenger_car" as const,
+    base_cost_try: normalizeDecimalInput(payload.base_cost_try),
+    otv_kdv_try: normalizeDecimalInput(payload.otv_kdv_try),
+    acquisition_month: Math.min(12, Math.max(1, Math.trunc(payload.acquisition_month))),
+    corporate_tax_rate:
+      payload.corporate_tax_rate !== undefined && payload.corporate_tax_rate.trim() !== ""
+        ? normalizeDecimalInput(payload.corporate_tax_rate)
+        : undefined,
+    document_date:
+      payload.document_date !== undefined && payload.document_date.trim() !== ""
+        ? payload.document_date.trim()
+        : undefined,
+  };
+
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/companies/${companyId}/analytics/tax-simulator`,
+    {
+      method: "POST",
+      headers: authHeaders(token, { "Content-Type": "application/json" }),
+      body: JSON.stringify(body),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as CarPurchaseSimulation;
+}
+
+export async function simulateSahisVsLtd(
+  token: string,
+  companyId: string,
+  payload: SahisVsLtdSimulationRequest
+): Promise<EntityComparisonSimulation> {
+  const body = {
+    mode: "sahis_vs_ltd" as const,
+    annual_net_profit_try: normalizeDecimalInput(payload.annual_net_profit_try),
+    corporate_tax_rate:
+      payload.corporate_tax_rate !== undefined && payload.corporate_tax_rate.trim() !== ""
+        ? normalizeDecimalInput(payload.corporate_tax_rate)
+        : undefined,
+    dividend_withholding_rate:
+      payload.dividend_withholding_rate !== undefined &&
+      payload.dividend_withholding_rate.trim() !== ""
+        ? normalizeDecimalInput(payload.dividend_withholding_rate)
+        : undefined,
+  };
+
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/companies/${companyId}/analytics/tax-simulator`,
+    {
+      method: "POST",
+      headers: authHeaders(token, { "Content-Type": "application/json" }),
+      body: JSON.stringify(body),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as EntityComparisonSimulation;
 }
 
 /**
