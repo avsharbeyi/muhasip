@@ -155,7 +155,10 @@ fn apply_tax_policies(
 
     let (expense_policy, deductible_ratio, kkeg_ratio, emit_memo_950_951, kkeg_account) =
         if force_passenger_car_7030 {
-            if company.is_passenger_car_cap_exempt {
+            if company.is_passenger_car_cap_exempt
+                || (company.fleet_type == FleetType::CommercialOnly
+                    && !line.is_passenger_car_related)
+            {
                 (
                     ExpensePolicy::FullDeductible,
                     Decimal::ONE,
@@ -193,9 +196,8 @@ fn apply_tax_policies(
                     } else if line.line_extension_amount > params.passenger_car_monthly_rent_cap_try
                         && line.line_extension_amount > Decimal::ZERO
                     {
-                        let deductible = (params.passenger_car_monthly_rent_cap_try
-                            / line.line_extension_amount)
-                            .round_dp(4);
+                        let deductible = params.passenger_car_monthly_rent_cap_try
+                            / line.line_extension_amount;
                         let kkeg = Decimal::ONE - deductible;
                         (
                             ExpensePolicy::PassengerCarRentCap,

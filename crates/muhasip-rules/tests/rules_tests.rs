@@ -473,3 +473,90 @@ fn tevkifat_on_sale_does_not_flag_vat2_pending_payment() {
     assert!(!lines[0].vat2_pending_payment);
 }
 
+#[test]
+fn passenger_car_rent_cap_60000_vs_49000_preserves_full_decimal_precision() {
+    let engine = RuleEngine::new(load_workspace_nace_rules());
+    let company = make_company(
+        "62.01",
+        FleetType::PassengerOnly,
+        false,
+        KkegExpensePolicy::SubAccount770,
+    );
+    let params = sample_tax_params_2026(); // monthly rent cap = 49,000 TRY
+    let memory = MemoryStore::new(vec![]);
+
+    let doc = make_purchase_doc(
+        Some("4445556667"),
+        vec![NormalizedLine {
+            line_no: 1,
+            description: "Binek Araç Kiralama - Nisan 2026".to_string(),
+            quantity: dec("1"),
+            unit_price: dec("60000"),
+            line_extension_amount: dec("60000"),
+            vat_rate: dec("0.20"),
+            vat_amount: dec("12000"),
+            tevkifat_ratio: None,
+            tevkifat_amount: Decimal::ZERO,
+            otv_amount: Decimal::ZERO,
+            is_passenger_car_related: true,
+        }],
+    );
+
+    let outcome = engine.classify(&doc, &company, &params, &memory);
+    let RuleOutcome::Resolved(lines) = outcome else {
+        panic!("expected Resolved outcome, got {outcome:?}");
+    };
+
+    let line = &lines[0];
+    assert_eq!(line.expense_policy, ExpensePolicy::PassengerCarRentCap);
+    let deductible_try = (dec("60000") * line.deductible_ratio).round_dp(2);
+    let kkeg_try = dec("60000") - deductible_try;
+    assert_eq!(deductible_try, dec("49000.00"));
+    assert_eq!(kkeg_try, dec("11000.00"));
+    assert!(line.emit_memo_950_951);
+}
+
+#[test]
+fn commercial_only_fleet_non_passenger_fuel_overrides_70_30_to_full_deductible() {
+    let engine = RuleEngine::new(load_workspace_nace_rules());
+    // Software NACE 62.01 defaults fuel to PassengerCar7030, but CommercialOnly fleet
+    // with is_passenger_car_related = false must override to FullDeductible.
+    let company = make_company(
+        "62.01",
+        FleetType::CommercialOnly,
+        false,
+        KkegExpensePolicy::SubAccount770,
+    );
+    let params = sample_tax_params_2026();
+    let memory = MemoryStore::new(vec![]);
+
+    let doc = make_purchase_doc(
+        Some("3230512384"),
+        vec![NormalizedLine {
+            line_no: 1,
+            description: "MOTORİN 100 LT AKARYAKIT".to_string(),
+            quantity: dec("100"),
+            unit_price: dec("40"),
+            line_extension_amount: dec("4000"),
+            vat_rate: dec("0.20"),
+            vat_amount: dec("800"),
+            tevkifat_ratio: None,
+            tevkifat_amount: Decimal::ZERO,
+            otv_amount: Decimal::ZERO,
+            is_passenger_car_related: false,
+        }],
+    );
+
+    let outcome = engine.classify(&doc, &company, &params, &memory);
+    let RuleOutcome::Resolved(lines) = outcome else {
+        panic!("expected Resolved outcome, got {outcome:?}");
+    };
+
+    let line = &lines[0];
+    assert_eq!(line.expense_policy, ExpensePolicy::FullDeductible);
+    assert_eq!(line.deductible_ratio, Decimal::ONE);
+    assert_eq!(line.kkeg_ratio, Decimal::ZERO);
+    assert!(!line.emit_memo_950_951);
+    assert_eq!(line.kkeg_account, None);
+}
+

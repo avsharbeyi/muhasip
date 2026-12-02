@@ -4,6 +4,7 @@ pub mod luca_accounts;
 pub mod ubl_tr;
 pub mod vergi_levhasi;
 
+use muhasip_domain::{CompanyProfile, DocumentType, NormalizedDocument};
 use thiserror::Error;
 
 pub use archive::{unpack_zip_safely, ExtractedArchiveFile, ZipLimits};
@@ -34,4 +35,45 @@ pub enum ParserError {
 
     #[error("missing required field: {0}")]
     MissingField(String),
+}
+
+/// Validates whether a parsed document belongs to `company` based on document type and
+/// extracted buyer/seller tax identifiers.
+///
+/// - For `DocumentType::UblInvoice`: if both `buyer_tax_id` and `seller_tax_id` are present
+///   and neither matches `company.matches_tax_id`, returns `Err(ParserError::WrongCompanyVkn { .. })`.
+/// - For non-invoice documents where buyer VKN is not printed (`OkcReceipt`, `SgkAccrual`,
+///   `BankStatement`, `RentReceipt`, `TaxCertificate`, `Other`), a missing `buyer_tax_id`
+///   returns `Ok(())` and never triggers `WrongCompanyVkn`.
+pub fn validate_document_ownership(
+    doc: &NormalizedDocument,
+    buyer_tax_id: Option<&str>,
+    seller_tax_id: Option<&str>,
+    company: &CompanyProfile,
+) -> Result<(), ParserError> {
+    match doc.doc_type {
+        DocumentType::UblInvoice => {
+            if let (Some(buyer), Some(seller)) = (buyer_tax_id, seller_tax_id) {
+                if !company.matches_tax_id(buyer) && !company.matches_tax_id(seller) {
+                    let expected = match (&company.vkn, &company.tckn) {
+                        (Some(v), Some(t)) => format!("{v}/{t}"),
+                        (Some(v), None) => v.as_str().to_string(),
+                        (None, Some(t)) => t.as_str().to_string(),
+                        (None, None) => String::new(),
+                    };
+                    return Err(ParserError::WrongCompanyVkn {
+                        expected,
+                        found: format!("supplier={seller}, customer={buyer}"),
+                    });
+                }
+            }
+            Ok(())
+        }
+        DocumentType::OkcReceipt
+        | DocumentType::SgkAccrual
+        | DocumentType::BankStatement
+        | DocumentType::RentReceipt
+        | DocumentType::TaxCertificate
+        | DocumentType::Other => Ok(()),
+    }
 }

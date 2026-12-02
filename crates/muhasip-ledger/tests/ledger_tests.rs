@@ -602,3 +602,56 @@ fn verify_voucher_balance_rejects_empty_negative_both_sides_and_unbalanced_memo(
         })
     );
 }
+
+#[test]
+fn sale_return_with_vat2_pending_false_does_not_emit_191_90_or_360_01() {
+    let date = NaiveDate::from_ymd_opt(2026, 5, 15).unwrap();
+    let doc = sample_doc(
+        DocumentDirection::SaleReturn,
+        date,
+        PaymentMethod::OpenAccount,
+        "TRY",
+        None,
+    );
+    let company = sample_company(KkegExpensePolicy::SubAccount770);
+    let accounts = CounterpartyAccounts::default();
+
+    let classified = vec![ClassifiedLine {
+        line_no: 1,
+        description: "TEMIZLIK HIZMETI IADE".to_string(),
+        target_account: "610.01".to_string(),
+        kkeg_account: None,
+        expense_policy: ExpensePolicy::FullDeductible,
+        line_extension_amount: dec("1000.00"),
+        vat_rate: dec("0.20"),
+        vat_amount: dec("200.00"),
+        tevkifat_ratio: Some((5, 10)),
+        tevkifat_amount: dec("100.00"),
+        vat2_pending_payment: false,
+        emit_memo_950_951: false,
+        deductible_ratio: Decimal::ONE,
+        kkeg_ratio: Decimal::ZERO,
+        confidence: dec("1.00"),
+    }];
+
+    let entry = build_tdhp_voucher(&doc, &classified, &company, date, &accounts)
+        .expect("sale return voucher should build and balance");
+
+    verify_voucher_balance(&entry).expect("sale return voucher must pass strict balance check");
+    assert!(
+        !entry.lines.iter().any(|l| l.account_code == "191.90"),
+        "SaleReturn with vat2_pending_payment=false must not emit 191.90"
+    );
+    assert!(
+        !entry.lines.iter().any(|l| l.account_code == "360.01"),
+        "SaleReturn with vat2_pending_payment=false must not emit 360.01"
+    );
+    assert!(entry
+        .lines
+        .iter()
+        .any(|l| l.account_code == "191.20" && l.debit_try == dec("100.00")));
+    assert!(entry
+        .lines
+        .iter()
+        .any(|l| l.account_code == "120.01" && l.credit_try == dec("1100.00")));
+}

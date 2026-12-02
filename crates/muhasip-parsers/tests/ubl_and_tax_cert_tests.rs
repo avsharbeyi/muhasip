@@ -3,12 +3,14 @@ use std::str::FromStr;
 use chrono::NaiveDate;
 use muhasip_domain::{
     BookType, CompanyProfile, DocumentDirection, DocumentType, EntityType, FleetType,
-    InvoiceLifecycleStatus, KkegExpensePolicy, PaymentMethod, Tckn, Vkn,
+    InvoiceLifecycleStatus, KkegExpensePolicy, NormalizedDocument, PaymentMethod, Tckn, Vkn,
 };
 use muhasip_parsers::{
-    parse_ubl_tr_invoice, parse_vergi_levhasi_text, ParserError, TaxCertificateData,
+    parse_ubl_tr_invoice, parse_vergi_levhasi_text, validate_document_ownership, ParserError,
+    TaxCertificateData,
 };
 use rust_decimal::Decimal;
+use uuid::Uuid;
 
 fn dec(s: &str) -> Decimal {
     Decimal::from_str(s).expect("valid decimal literal")
@@ -405,4 +407,43 @@ FAALİYET KODU: 70.22.02 - İŞLETME VE DİĞER İDARİ DANIŞMANLIK
         parse_vergi_levhasi_text(missing_nace),
         Err(ParserError::MissingField(_))
     ));
+}
+
+#[test]
+fn okc_receipt_without_buyer_vkn_passes_ownership_check_and_ubl_mismatch_fails() {
+    let company = sample_ltd_company();
+    let okc_doc = NormalizedDocument {
+        id: Uuid::new_v4(),
+        ettn: None,
+        doc_no: Some("FIS-000123".to_string()),
+        doc_type: DocumentType::OkcReceipt,
+        document_date: NaiveDate::from_ymd_opt(2026, 3, 20).unwrap(),
+        direction: DocumentDirection::Purchase,
+        lifecycle_status: InvoiceLifecycleStatus::Active,
+        payment_method: PaymentMethod::CompanyCard,
+        currency: "TRY".to_string(),
+        fx_rate: None,
+        counterparty_vkn: Some("3230512384".to_string()),
+        counterparty_name: Some("OPET PETROLCULUK A.S.".to_string()),
+        lines: vec![],
+        total_payable: dec("1500.00"),
+    };
+
+    assert_eq!(
+        validate_document_ownership(&okc_doc, None, Some("3230512384"), &company),
+        Ok(())
+    );
+
+    let ubl_doc = NormalizedDocument {
+        doc_type: DocumentType::UblInvoice,
+        ..okc_doc
+    };
+    assert!(matches!(
+        validate_document_ownership(&ubl_doc, Some("1111111111"), Some("3230512384"), &company),
+        Err(ParserError::WrongCompanyVkn { .. })
+    ));
+    assert_eq!(
+        validate_document_ownership(&ubl_doc, Some("4810058590"), Some("3230512384"), &company),
+        Ok(())
+    );
 }

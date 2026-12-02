@@ -212,21 +212,23 @@ pub fn build_tdhp_voucher(
                         }
 
                         // 7491 Sayılı Kanun: Withheld KDV-2 booked to payment-conditioned 191.90 Dr / 360.01 Cr
-                        journal_lines.push(fx_ctx.debit_line(
-                            accounts.vat2_pending_account.clone(),
-                            format!("{} - Ödeme Şartlı KDV-2", line.description),
-                            tevkifat_try,
-                            false,
-                        ));
-                        real_debits += tevkifat_try;
+                        if line.vat2_pending_payment && tevkifat_try > Decimal::ZERO {
+                            journal_lines.push(fx_ctx.debit_line(
+                                accounts.vat2_pending_account.clone(),
+                                format!("{} - Ödeme Şartlı KDV-2", line.description),
+                                tevkifat_try,
+                                false,
+                            ));
+                            real_debits += tevkifat_try;
 
-                        journal_lines.push(fx_ctx.credit_line(
-                            accounts.vat2_payable_account.clone(),
-                            format!("{} - Ödenecek KDV-2 Tevkifat", line.description),
-                            tevkifat_try,
-                            false,
-                        ));
-                        other_real_credits += tevkifat_try;
+                            journal_lines.push(fx_ctx.credit_line(
+                                accounts.vat2_payable_account.clone(),
+                                format!("{} - Ödenecek KDV-2 Tevkifat", line.description),
+                                tevkifat_try,
+                                false,
+                            ));
+                            other_real_credits += tevkifat_try;
+                        }
                     } else {
                         let (vat_ded, vat_kkeg) = split_ratio_try(vat_try, line.deductible_ratio);
 
