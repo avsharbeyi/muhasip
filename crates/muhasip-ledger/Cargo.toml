@@ -1,0 +1,15 @@
+[package]
+name = "muhasip-ledger"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+muhasip-domain = { path = "../muhasip-domain" }
+muhasip-rules = { path = "../muhasip-rules" }
+muhasip-tax-params = { path = "../muhasip-tax-params" }
+rust_decimal.workspace = true
+chrono.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
