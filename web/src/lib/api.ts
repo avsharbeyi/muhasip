@@ -204,6 +204,132 @@ export interface AuditLogEntry {
   created_at: string;
 }
 
+// ---------------------------------------------------------------------------
+// Phase 2 DTOs (Bank & Mizan, Corporate Tax FGK/Asgari KV, Vault & E-Tebligat)
+// ---------------------------------------------------------------------------
+
+export interface BankImportResponse {
+  transactions_parsed: number;
+  vouchers_created: number;
+}
+
+export interface TrialBalanceRow {
+  account_code: string;
+  total_debit_try: string;
+  total_credit_try: string;
+  debit_balance_try: string;
+  credit_balance_try: string;
+}
+
+export interface TrialBalanceWarning {
+  account_code: string;
+  code: string;
+  message: string;
+}
+
+export interface TrialBalanceReport {
+  rows: TrialBalanceRow[];
+  grand_debit_try: string;
+  grand_credit_try: string;
+  is_balanced: boolean;
+  warnings: TrialBalanceWarning[];
+}
+
+export interface CorporateTaxCalcRequest {
+  equity_try?: string;
+  foreign_liabilities_try?: string;
+  total_financing_expenses_try?: string;
+  commercial_profit_try: string;
+  kkeg_try?: string;
+  exemptions_and_deductions_try?: string;
+  prior_year_losses_try?: string;
+  asgari_kv_exempt_deductions_try?: string;
+  export_profit_try?: string;
+  manufacturing_profit_try?: string;
+  standard_rate?: string;
+}
+
+export interface FgkResult {
+  excess_liabilities_try: string;
+  excess_ratio: string;
+  restricted_base_try: string;
+  fgk_kkeg_try: string;
+  deductible_financing_expenses_try: string;
+}
+
+export interface CorporateTaxResult {
+  regular_tax_base_try: string;
+  export_tax_base_try: string;
+  manufacturing_tax_base_try: string;
+  general_tax_base_try: string;
+  export_rate: string;
+  manufacturing_rate: string;
+  standard_rate: string;
+  export_kv_try: string;
+  manufacturing_kv_try: string;
+  general_kv_try: string;
+  calculated_regular_kv_try: string;
+  asgari_tax_base_try: string;
+  asgari_kv_try: string;
+  asgari_kv_triggered: boolean;
+  final_kv_payable_try: string;
+}
+
+export interface CorporateTaxCalcResponse {
+  fgk: FgkResult;
+  total_kkeg_try: string;
+  corporate_tax: CorporateTaxResult;
+}
+
+export type VaultExpiryStatus = "ok" | "expiring_30d" | "expired";
+
+export interface CreateVaultEntryRequest {
+  label: string;
+  portal_type: string;
+  username: string;
+  secret: string;
+  expires_at?: string | null;
+}
+
+export interface VaultEntryView {
+  id: string;
+  label: string;
+  portal_type: string;
+  username: string;
+  expires_at: string | null;
+  expiry_status: VaultExpiryStatus | string;
+  days_remaining: number | null;
+}
+
+export interface RevealVaultEntryResponse {
+  id: string;
+  secret: string;
+}
+
+export type ENotificationStatus = "unread" | "read" | "actioned";
+
+export interface CreateENotificationRequest {
+  sender: string;
+  subject: string;
+  reference_no?: string | null;
+  sent_date: string;
+  status?: ENotificationStatus;
+}
+
+export interface ENotificationRecord {
+  id: string;
+  tenant_id: string;
+  company_id: string;
+  sender: string;
+  subject: string;
+  reference_no: string | null;
+  sent_date: string;
+  deemed_served_date: string;
+  objection_deadline: string;
+  status: ENotificationStatus;
+  created_at: string;
+}
+
 export class ApiClientError extends Error {
   status: number;
   issues?: PreFlightIssueDto[];
@@ -494,6 +620,151 @@ export async function listAuditLogs(token: string): Promise<AuditLogEntry[]> {
   return (await res.json()) as AuditLogEntry[];
 }
 
+// ---------------------------------------------------------------------------
+// Phase 2 API Clients
+// ---------------------------------------------------------------------------
+
+export async function importBankStatement(
+  token: string,
+  companyId: string,
+  filename: string,
+  data: ArrayBuffer | Uint8Array | string,
+  bankAccount = "102.01"
+): Promise<BankImportResponse> {
+  const safeFilename = filename.replace(/[^\x20-\x7E]/g, "_");
+  const body: BodyInit =
+    data instanceof Uint8Array
+      ? (data.buffer.slice(
+          data.byteOffset,
+          data.byteOffset + data.byteLength
+        ) as ArrayBuffer)
+      : data;
+
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/companies/${companyId}/bank/import`,
+    {
+      method: "POST",
+      headers: authHeaders(token, {
+        "Content-Type": "application/octet-stream",
+        "X-Filename": safeFilename || "statement.csv",
+        "X-Bank-Account": bankAccount.trim() || "102.01",
+      }),
+      body,
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as BankImportResponse;
+}
+
+export async function getTrialBalance(
+  token: string,
+  companyId: string
+): Promise<TrialBalanceReport> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/companies/${companyId}/trial-balance`,
+    {
+      headers: authHeaders(token),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as TrialBalanceReport;
+}
+
+export async function calculateCorporateTax(
+  token: string,
+  companyId: string,
+  payload: CorporateTaxCalcRequest
+): Promise<CorporateTaxCalcResponse> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/companies/${companyId}/tax/corporate-calc`,
+    {
+      method: "POST",
+      headers: authHeaders(token, { "Content-Type": "application/json" }),
+      body: JSON.stringify(payload),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as CorporateTaxCalcResponse;
+}
+
+export async function listVaultEntries(
+  token: string,
+  companyId: string
+): Promise<VaultEntryView[]> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/companies/${companyId}/vault`,
+    {
+      headers: authHeaders(token),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as VaultEntryView[];
+}
+
+export async function createVaultEntry(
+  token: string,
+  companyId: string,
+  payload: CreateVaultEntryRequest
+): Promise<VaultEntryView> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/companies/${companyId}/vault`,
+    {
+      method: "POST",
+      headers: authHeaders(token, { "Content-Type": "application/json" }),
+      body: JSON.stringify(payload),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as VaultEntryView;
+}
+
+export async function revealVaultSecret(
+  token: string,
+  companyId: string,
+  entryId: string
+): Promise<RevealVaultEntryResponse> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/companies/${companyId}/vault/${entryId}/reveal`,
+    {
+      method: "POST",
+      headers: authHeaders(token),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as RevealVaultEntryResponse;
+}
+
+export async function listENotifications(
+  token: string,
+  companyId: string
+): Promise<ENotificationRecord[]> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/companies/${companyId}/e-notifications`,
+    {
+      headers: authHeaders(token),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as ENotificationRecord[];
+}
+
+export async function createENotification(
+  token: string,
+  companyId: string,
+  payload: CreateENotificationRequest
+): Promise<ENotificationRecord> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/companies/${companyId}/e-notifications`,
+    {
+      method: "POST",
+      headers: authHeaders(token, { "Content-Type": "application/json" }),
+      body: JSON.stringify(payload),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as ENotificationRecord;
+}
+
 /**
  * Parses a decimal string (e.g. "1234.50") into integer kuruş (BigInt) without floating-point drift.
  */
@@ -667,5 +938,24 @@ export function buildSampleFuelUblXml(
   return {
     filename: `shell_akaryakit_${seq.slice(-5)}.xml`,
     xml,
+  };
+}
+
+export function buildSampleBankStatementCsv(): {
+  filename: string;
+  csv: string;
+} {
+  const csv = [
+    "Tarih;Aciklama;Tutar;Yon;Vkn;Referans",
+    "2026-03-10;Müşteri Tahsilatı - ABC Yazılım A.Ş.;85000.00;Alacak;1234567890;EFT-20260310-01",
+    "2026-03-10;Banka EFT Masrafı;24.50;Borç;;EFT-FEE-01",
+    "2026-03-12;Shell Turcas Akaryakıt Ödemesi;1200.00;Borç;6490039946;HAV-20260312-02",
+    "2026-03-15;SGK Prim Ödemesi;14850.00;Borç;;SGK-202603-01",
+    "2026-03-15;Ofis Kira Ödemesi;22500.00;Borç;;KIRA-202603",
+  ].join("\n");
+
+  return {
+    filename: "garanti_ekstre_2026_03.csv",
+    csv,
   };
 }

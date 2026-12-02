@@ -4,8 +4,12 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   AlertCircle,
   Building2,
+  Calculator,
   ClipboardList,
+  FileCheck2,
   Gauge,
+  KeyRound,
+  Landmark,
   LogOut,
   Plus,
   RefreshCw,
@@ -37,7 +41,10 @@ import {
 } from "@/lib/api";
 import { AuthSession } from "@/components/LoginView";
 import CompanyModal from "@/components/CompanyModal";
+import Phase2Panel from "@/components/Phase2Panel";
 import VoucherReviewPanel from "@/components/VoucherReviewPanel";
+
+type ActiveDashboardView = "vouchers" | "bank" | "tax" | "vault" | "audit";
 
 interface DashboardViewProps {
   session: AuthSession;
@@ -60,7 +67,7 @@ export default function DashboardView({
   );
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
 
-  const [activeView, setActiveView] = useState<"vouchers" | "audit">(
+  const [activeView, setActiveView] = useState<ActiveDashboardView>(
     "vouchers"
   );
   const [loadingInit, setLoadingInit] = useState(true);
@@ -300,7 +307,9 @@ export default function DashboardView({
                     type="button"
                     onClick={() => {
                       setSelectedCompanyId(c.id);
-                      setActiveView("vouchers");
+                      if (activeView === "audit") {
+                        setActiveView("vouchers");
+                      }
                     }}
                     className={`w-full text-left rounded-xl px-3 py-2.5 transition-colors border ${
                       isSelected
@@ -321,9 +330,73 @@ export default function DashboardView({
             </div>
           )}
 
-          {/* Secondary Nav: Audit Logs */}
-          {session.role !== "ClientReadOnly" && (
-            <div className="mt-6 pt-4 border-t border-white/10">
+          {/* Executive Module Navigation */}
+          <div className="mt-6 pt-4 border-t border-white/10 space-y-1">
+            <div className="px-1 mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Modüller
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveView("vouchers")}
+              className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                activeView === "vouchers"
+                  ? "bg-white/12 text-white"
+                  : "text-slate-300 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <FileCheck2 className="h-4 w-4 text-teal-300" />
+                SMMM Onay Kuyruğu
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveView("bank")}
+              className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                activeView === "bank"
+                  ? "bg-white/12 text-white"
+                  : "text-slate-300 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Landmark className="h-4 w-4 text-teal-300" />
+                Banka &amp; Mizan
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveView("tax")}
+              className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                activeView === "tax"
+                  ? "bg-white/12 text-white"
+                  : "text-slate-300 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Calculator className="h-4 w-4 text-teal-300" />
+                Vergi Hesapları (FGK/KV)
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveView("vault")}
+              className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                activeView === "vault"
+                  ? "bg-white/12 text-white"
+                  : "text-slate-300 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-teal-300" />
+                Şifreli Kasa &amp; E-Tebligat
+              </span>
+            </button>
+
+            {session.role !== "ClientReadOnly" && (
               <button
                 type="button"
                 onClick={() => setActiveView("audit")}
@@ -341,8 +414,8 @@ export default function DashboardView({
                   {auditLogs.length}
                 </span>
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         {/* Kota Durumu Card */}
@@ -407,7 +480,13 @@ export default function DashboardView({
             <span className="text-sm font-semibold text-[#0F1E36]">
               {activeView === "audit"
                 ? "Ofis Denetim İzi"
-                : "SMMM Ön Muhasebe & Onay Masası"}
+                : activeView === "bank"
+                  ? "Banka Ekstresi & Canlı Kümülatif Mizan"
+                  : activeView === "tax"
+                    ? "Vergi Hesapları (FGK %10 & Yurt İçi Asgari KV %10)"
+                    : activeView === "vault"
+                      ? "Şifreli Portal Kasası (AES-256) & E-Tebligat Takip"
+                      : "SMMM Ön Muhasebe & Onay Masası"}
             </span>
           </div>
 
@@ -505,6 +584,19 @@ export default function DashboardView({
                 </div>
               )}
             </div>
+          ) : selectedCompany &&
+            (activeView === "bank" ||
+              activeView === "tax" ||
+              activeView === "vault") ? (
+            <Phase2Panel
+              key={selectedCompany.id}
+              token={session.token}
+              role={session.role}
+              company={selectedCompany}
+              activeTab={activeView}
+              onTabChange={(tab) => setActiveView(tab)}
+              onDataChanged={refreshAll}
+            />
           ) : selectedCompany ? (
             <VoucherReviewPanel
               key={selectedCompany.id}
