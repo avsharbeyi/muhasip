@@ -312,6 +312,42 @@ pub struct ENotificationRecord {
     pub created_at: DateTime<Utc>,
 }
 
+/// Lifecycle status of a Merdiban office membership application.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApplicationStatus {
+    PendingReview,
+    ApprovedAwaitingPayment,
+    Active,
+    Rejected,
+}
+
+/// Public membership application submitted on merdiban.com.tr before admin & payment approval.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MembershipApplication {
+    pub id: Uuid,
+    pub tracking_code: String,
+    pub office_name: String,
+    pub contact_name: String,
+    pub email: String,
+    pub phone: String,
+    pub tax_id: String,
+    pub city: String,
+    pub requested_plan: PlanTier,
+    pub billing_cycle: String,
+    pub estimated_companies: u32,
+    pub notes: Option<String>,
+    /// Argon2id hash of the applicant's chosen password (persisted in store; stripped from API DTOs).
+    pub password_hash: String,
+    pub status: ApplicationStatus,
+    pub quoted_amount_try: Decimal,
+    pub payment_reference: Option<String>,
+    pub admin_note: Option<String>,
+    pub activated_tenant_id: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
 /// Well-known Turkish mega-vendor VKNs (fuel, retail, marketplaces) where `VknOnly` memory is forbidden.
 pub fn default_mega_vendor_vkns() -> Vec<String> {
     vec![
@@ -398,6 +434,8 @@ pub struct TenantStore {
     pub e_notifications: HashMap<(Uuid, Uuid), Vec<ENotificationRecord>>,
     #[serde(default, with = "tuple_uuid_map")]
     pub opening_balances: HashMap<(Uuid, Uuid), Vec<OpeningBalance>>,
+    #[serde(default)]
+    pub applications: HashMap<Uuid, MembershipApplication>,
 }
 
 impl TenantStore {

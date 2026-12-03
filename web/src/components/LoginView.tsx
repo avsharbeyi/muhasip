@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
-  Building2,
   CheckCircle2,
   FileSpreadsheet,
+  Landmark,
   Lock,
   Mail,
   ShieldCheck,
@@ -54,37 +56,43 @@ export default function LoginView({ onLoginSuccess }: LoginViewProps) {
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#F8FAFC]">
       {/* Left Executive Navy Brand Panel */}
-      <div className="lg:w-[46%] bg-[#0F1E36] text-white px-8 py-12 lg:px-14 lg:py-16 flex flex-col justify-between relative overflow-hidden">
+      <div className="lg:w-[46%] bg-[#0A1628] text-white px-8 py-12 lg:px-14 lg:py-16 flex flex-col justify-between relative overflow-hidden">
         <div
           className="pointer-events-none absolute -top-24 -right-24 h-80 w-80 rounded-full opacity-15"
+          style={{
+            background: "radial-gradient(circle, #C89B3C 0%, transparent 70%)",
+          }}
+        />
+        <div
+          className="pointer-events-none absolute -bottom-32 -left-24 h-96 w-96 rounded-full opacity-15"
           style={{
             background: "radial-gradient(circle, #0D9488 0%, transparent 70%)",
           }}
         />
-        <div
-          className="pointer-events-none absolute -bottom-32 -left-24 h-96 w-96 rounded-full opacity-10"
-          style={{
-            background: "radial-gradient(circle, #14B8A6 0%, transparent 70%)",
-          }}
-        />
 
         <div className="relative z-10">
-          <div className="inline-flex items-center gap-3 mb-10">
-            <div className="h-11 w-11 rounded-xl bg-[#0D9488] flex items-center justify-center shadow-lg shadow-teal-900/40">
-              <Building2 className="h-6 w-6 text-white" />
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-[#E6C77E] mb-8 transition-colors"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            merdiban.com.tr ana sayfasına dön
+          </Link>
+
+          <div className="flex items-center gap-3 mb-10">
+            <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-[#C89B3C] to-[#9A7222] flex items-center justify-center shadow-lg">
+              <Landmark className="h-6 w-6 text-[#0A1628]" />
             </div>
             <div>
-              <div className="text-xl font-semibold tracking-tight">
-                MUHASİP
-              </div>
-              <div className="text-xs uppercase tracking-[0.18em] text-teal-300/90">
+              <div className="text-xl font-bold tracking-wide">MERDİBAN</div>
+              <div className="text-xs uppercase tracking-[0.18em] text-[#E6C77E]">
                 SMMM Ofis Yönetim Platformu
               </div>
             </div>
           </div>
 
           <h1 className="text-3xl lg:text-4xl font-semibold leading-tight tracking-tight text-white max-w-md">
-            Deterministik Türk Vergi ve TDHP Muhasebe Motoru
+            500 Yıllık Merdiban Geleneği, Yeni Nesil Muhasebe Motoru
           </h1>
           <p className="mt-4 text-sm lg:text-base text-slate-300 leading-relaxed max-w-md">
             Vergi Levhası ile saniyeler içinde mükellef açın, Luca hesap planını
@@ -209,18 +217,28 @@ export default function LoginView({ onLoginSuccess }: LoginViewProps) {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full mt-2 inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F1E36] hover:bg-[#142645] disabled:opacity-60 text-white font-medium text-sm py-3 px-4 transition-colors shadow-sm"
+                className="w-full mt-2 inline-flex items-center justify-center gap-2 rounded-xl bg-[#0A1628] hover:bg-[#142645] disabled:opacity-60 text-white font-medium text-sm py-3 px-4 transition-colors shadow-sm"
               >
                 {loading ? (
                   <span>Oturum Açılıyor...</span>
                 ) : (
                   <>
-                    <span>Panele Giriş Yap</span>
+                    <span>Merdiban Paneline Giriş Yap</span>
                     <ArrowRight className="h-4 w-4" />
                   </>
                 )}
               </button>
             </form>
+
+            <div className="mt-6 pt-5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+              <span>Henüz Merdiban üyesi değil misiniz?</span>
+              <Link
+                href="/basvuru"
+                className="font-semibold text-[#0D9488] hover:text-[#0F766E]"
+              >
+                Üyelik Başvurusu Yap →
+              </Link>
+            </div>
           </div>
         </div>
       </div>

@@ -1,10 +1,220 @@
 export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") ||
-  "http://localhost:8080";
+  process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") || "";
 
 export type Role = "OfficeOwner" | "Accountant" | "Intern" | "ClientReadOnly";
 
-export type PlanTier = "Ofis30" | "Ofis75" | "Ofis150" | "Kurumsal";
+export type PlanTier =
+  | "Ofis30"
+  | "Ofis50"
+  | "Ofis75"
+  | "Ofis100"
+  | "Ofis150"
+  | "Kurumsal";
+
+export interface MerdibanPlanInfo {
+  tier: PlanTier;
+  name: string;
+  companiesLabel: string;
+  maxCompanies: number | null;
+  ocrLimitLabel: string;
+  monthlyPriceTry: number | null;
+  annualPriceTry: number | null;
+  perCompanyTry: number | null;
+  popular?: boolean;
+  isCustomAgreement?: boolean;
+}
+
+export const MERDIBAN_PLANS: MerdibanPlanInfo[] = [
+  {
+    tier: "Ofis30",
+    name: "Merdiban 30",
+    companiesLabel: "30 Mükellef",
+    maxCompanies: 30,
+    ocrLimitLabel: "3.000 OCR / ay (100 / şirket)",
+    monthlyPriceTry: 5000,
+    annualPriceTry: 50000,
+    perCompanyTry: 167,
+  },
+  {
+    tier: "Ofis50",
+    name: "Merdiban 50",
+    companiesLabel: "50 Mükellef",
+    maxCompanies: 50,
+    ocrLimitLabel: "5.000 OCR / ay (100 / şirket)",
+    monthlyPriceTry: 7500,
+    annualPriceTry: 75000,
+    perCompanyTry: 150,
+  },
+  {
+    tier: "Ofis75",
+    name: "Merdiban 75",
+    companiesLabel: "75 Mükellef",
+    maxCompanies: 75,
+    ocrLimitLabel: "7.500 OCR / ay (100 / şirket)",
+    monthlyPriceTry: 10500,
+    annualPriceTry: 105000,
+    perCompanyTry: 140,
+    popular: true,
+  },
+  {
+    tier: "Ofis100",
+    name: "Merdiban 100",
+    companiesLabel: "100 Mükellef",
+    maxCompanies: 100,
+    ocrLimitLabel: "10.000 OCR / ay (100 / şirket)",
+    monthlyPriceTry: 13000,
+    annualPriceTry: 130000,
+    perCompanyTry: 130,
+  },
+  {
+    tier: "Ofis150",
+    name: "Merdiban 150",
+    companiesLabel: "150 Mükellef",
+    maxCompanies: 150,
+    ocrLimitLabel: "15.000 OCR / ay (100 / şirket)",
+    monthlyPriceTry: 18000,
+    annualPriceTry: 180000,
+    perCompanyTry: 120,
+  },
+  {
+    tier: "Kurumsal",
+    name: "Merdiban 150+",
+    companiesLabel: "150+ Mükellef",
+    maxCompanies: null,
+    ocrLimitLabel: "Şirket başı 100+ OCR / ay",
+    monthlyPriceTry: null,
+    annualPriceTry: null,
+    perCompanyTry: null,
+    isCustomAgreement: true,
+  },
+];
+
+export type ApplicationStatus =
+  | "pending_review"
+  | "approved_awaiting_payment"
+  | "active"
+  | "rejected";
+
+export interface ApplicationView {
+  id: string;
+  tracking_code: string;
+  office_name: string;
+  contact_name: string;
+  email: string;
+  phone: string;
+  tax_id: string;
+  city: string;
+  requested_plan: PlanTier;
+  billing_cycle: "monthly" | "annual" | string;
+  estimated_companies: number;
+  notes: string | null;
+  status: ApplicationStatus;
+  quoted_amount_try: string;
+  payment_reference: string | null;
+  payment_iban: string | null;
+  payment_recipient: string | null;
+  admin_note: string | null;
+  activated_tenant_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SubmitApplicationPayload {
+  office_name: string;
+  contact_name: string;
+  email: string;
+  phone: string;
+  tax_id: string;
+  city: string;
+  requested_plan: PlanTier;
+  billing_cycle: "monthly" | "annual";
+  estimated_companies: number;
+  notes?: string;
+  password: string;
+}
+
+export async function submitApplication(
+  payload: SubmitApplicationPayload
+): Promise<ApplicationView> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/public/applications`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as ApplicationView;
+}
+
+export async function getApplicationStatus(
+  trackingCode: string
+): Promise<ApplicationView> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/public/applications/${encodeURIComponent(trackingCode.trim())}`
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as ApplicationView;
+}
+
+export async function listApplicationsAdmin(
+  token: string
+): Promise<ApplicationView[]> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/applications`, {
+    headers: authHeaders(token),
+  });
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as ApplicationView[];
+}
+
+export async function approveApplicationAdmin(
+  token: string,
+  applicationId: string,
+  payload: { quoted_amount_try?: string; admin_note?: string }
+): Promise<ApplicationView> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/admin/applications/${applicationId}/approve`,
+    {
+      method: "POST",
+      headers: authHeaders(token, { "Content-Type": "application/json" }),
+      body: JSON.stringify(payload),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as ApplicationView;
+}
+
+export async function rejectApplicationAdmin(
+  token: string,
+  applicationId: string,
+  reason?: string
+): Promise<ApplicationView> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/admin/applications/${applicationId}/reject`,
+    {
+      method: "POST",
+      headers: authHeaders(token, { "Content-Type": "application/json" }),
+      body: JSON.stringify({ reason }),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as ApplicationView;
+}
+
+export async function confirmPaymentAdmin(
+  token: string,
+  applicationId: string,
+  paymentNote?: string
+): Promise<ApplicationView> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/admin/applications/${applicationId}/confirm-payment`,
+    {
+      method: "POST",
+      headers: authHeaders(token, { "Content-Type": "application/json" }),
+      body: JSON.stringify({ payment_note: paymentNote }),
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as ApplicationView;
+}
 
 export type BookType = "Bilanco" | "Isletme" | "SerbestMeslek";
 

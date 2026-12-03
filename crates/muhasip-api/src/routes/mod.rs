@@ -1,3 +1,4 @@
+pub mod applications;
 pub mod companies;
 pub mod documents;
 pub mod exports;
@@ -151,6 +152,30 @@ pub fn build_router(state: AppState) -> Router {
 
     Router::new()
         .route("/health", get(health))
+        .route(
+            "/api/v1/public/applications",
+            post(applications::submit_application),
+        )
+        .route(
+            "/api/v1/public/applications/{tracking_code}",
+            get(applications::get_application_status),
+        )
+        .route(
+            "/api/v1/admin/applications",
+            get(applications::list_applications_admin),
+        )
+        .route(
+            "/api/v1/admin/applications/{application_id}/approve",
+            post(applications::approve_application_admin),
+        )
+        .route(
+            "/api/v1/admin/applications/{application_id}/reject",
+            post(applications::reject_application_admin),
+        )
+        .route(
+            "/api/v1/admin/applications/{application_id}/confirm-payment",
+            post(applications::confirm_payment_admin),
+        )
         .route("/api/v1/auth/login", post(login))
         .route("/api/v1/billing/status", get(billing_status))
         .route(
