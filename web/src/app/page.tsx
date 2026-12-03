@@ -7,12 +7,10 @@ import {
   ArrowUpRight,
   Check,
   ChevronDown,
-  Cpu,
-  FileCode2,
   FileSpreadsheet,
   KeyRound,
   Landmark,
-  Lock,
+  Receipt,
   ScanLine,
   ShieldCheck,
   Sparkles,
@@ -24,30 +22,29 @@ type ShowcaseTab = "efatura" | "ocr" | "banka" | "bdp";
 const SHOWCASE_TABS: {
   id: ShowcaseTab;
   label: string;
-  badge: string;
 }[] = [
-  { id: "efatura", label: "e-Fatura ZIP", badge: "0,00 ₺ Sapma" },
-  { id: "ocr", label: "Vision OCR", badge: "4 sn • Yerel GPU" },
-  { id: "banka", label: "Banka Ekstresi", badge: "583 Hareket" },
-  { id: "bdp", label: "GİB BDP XML", badge: "KDV-1 & KDV-2" },
+  { id: "efatura", label: "e-Fatura ZIP" },
+  { id: "ocr", label: "Fiş Fotoğrafı" },
+  { id: "banka", label: "Banka Ekstresi" },
+  { id: "bdp", label: "KDV Beyannamesi" },
 ];
 
 const FAQS = [
   {
     q: "Merdiban ismi nereden geliyor?",
-    a: "Merdiban (Merdiven Usulü), Osmanlı Devleti'nin 500 yılı aşkın süre kullandığı sistematik devlet muhasebesi metodudur. Bu köklü disiplini modern Rust mühendisliği ve yerel yapay zekâ ile birleştiriyoruz.",
+    a: "Merdiban, Osmanlı'da 500 yıl boyunca kullanılan sistemli devlet muhasebesi usulünün adıdır",
   },
   {
-    q: "Verilerimiz yurtdışı yapay zekâ bulutlarına gidiyor mu?",
-    a: "Hayır. Merdiban hiçbir üçüncü parti bulut AI API'si kullanmaz. Deterministik XML/Banka motoru ve Vision OCR yapay zekâsı %100 Türkiye içi yerel altyapıda çalışır; KVKK'ya tam uyumludur.",
+    q: "Mükellef verilerimiz yurtdışına çıkıyor mu?",
+    a: "Hayır — tüm belgeler ve yapay zekâ işlemleri yalnızca Türkiye içinde işlenir, KVKK'ya tam uyumludur",
   },
   {
-    q: "e-Fatura XML ve Banka ekstreleri OCR kotasından düşer mi?",
-    a: "Hayır. e-Fatura XML/ZIP, Banka Ekstresi, Mizan, Luca Aktarım ve GİB BDP XML üretimi tüm paketlerde sınırsızdır. Şirket başı aylık 100 adetlik OCR kotası yalnızca fotoğraf/PDF fiş ve faturalar içindir (+%15 esnek aşım tamponu).",
+    q: "e-Fatura ve banka ekstreleri kotadan düşer mi?",
+    a: "Hayır — e-Fatura, banka ekstresi, mizan ve Luca aktarımı tüm paketlerde sınırsızdır. Aylık şirket başı 100 belge kotası sadece fotoğraf ve PDF fişler içindir",
   },
   {
-    q: "Başvuru, onay ve ödeme süreci nasıl işliyor?",
-    a: "Paket seçip online başvurunuzu gönderirsiniz. Onay sonrası takip kodunuzla ödeme referansınız açılır. Ödeme doğrulandığı anda ofisinize özel izole veritabanı aktif olur ve belirlediğiniz şifreyle hemen giriş yaparsınız.",
+    q: "Üyelik nasıl başlıyor?",
+    a: "Paketinizi seçip başvurunuzu gönderirsiniz. Onay ve ödeme sonrası ofis hesabınız belirlediğiniz şifreyle hemen açılır",
   },
 ];
 
@@ -59,41 +56,41 @@ export default function MerdibanLandingPage() {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   return (
-    <div className="min-h-screen bg-[#050608] text-[#F5F7FA] selection:bg-white selection:text-[#050608]">
-      {/* Subtle Ambient Top Spotlight */}
+    <div className="min-h-screen bg-[#F6F8FB] text-[#0B1324] relative overflow-x-hidden">
+      {/* Vibrant Multi-Tone Studio Aurora Mesh Background */}
       <div
-        className="pointer-events-none fixed inset-x-0 top-0 h-[560px] opacity-60"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[820px]"
         style={{
           background:
-            "radial-gradient(ellipse 65% 45% at 50% -5%, rgba(200,155,60,0.16), rgba(13,148,136,0.08) 45%, transparent 75%)",
+            "radial-gradient(ellipse 60% 50% at 15% 10%, rgba(13,148,136,0.18), transparent 65%), radial-gradient(ellipse 55% 45% at 85% 12%, rgba(200,155,60,0.22), transparent 65%), radial-gradient(ellipse 50% 45% at 50% 35%, rgba(56,189,248,0.14), transparent 70%), linear-gradient(180deg, #FFFFFF 0%, #F6F8FB 100%)",
         }}
       />
 
-      {/* Umbrel-Style Floating Frosted-Glass Pill Navbar */}
+      {/* Floating Frosted-Glass Pill Navbar */}
       <div className="fixed inset-x-0 top-4 z-50 px-4 flex justify-center">
-        <header className="w-full max-w-4xl rounded-full bg-[#0C0F16]/75 backdrop-blur-xl border border-white/[0.09] shadow-[0_12px_40px_rgba(0,0,0,0.55)] px-3 sm:px-5 h-14 flex items-center justify-between gap-4">
+        <header className="w-full max-w-4xl rounded-full bg-white/80 backdrop-blur-xl border border-slate-200/80 shadow-[0_10px_35px_rgba(15,23,42,0.08)] px-3 sm:px-5 h-14 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-2.5 pl-1">
-            <div className="h-8 w-8 rounded-full bg-gradient-to-b from-[#E6C77E] to-[#A67C24] flex items-center justify-center shadow-inner">
-              <Landmark className="h-4 w-4 text-[#050608]" />
+            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#0D9488] via-[#0F1E36] to-[#C89B3C] flex items-center justify-center shadow-sm">
+              <Landmark className="h-4 w-4 text-white" />
             </div>
-            <span className="text-sm font-semibold tracking-tight text-white">
+            <span className="text-sm font-bold tracking-tight text-[#0B1324]">
               Merdiban
             </span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-zinc-400">
-            <a href="#platform" className="hover:text-white transition-colors">
-              Platform
+          <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-slate-600">
+            <a href="#onizleme" className="hover:text-[#0B1324] transition-colors">
+              Nasıl Çalışır
             </a>
-            <a href="#bento" className="hover:text-white transition-colors">
+            <a href="#ozellikler" className="hover:text-[#0B1324] transition-colors">
               Özellikler
             </a>
-            <a href="#paketler" className="hover:text-white transition-colors">
+            <a href="#paketler" className="hover:text-[#0B1324] transition-colors">
               Paketler
             </a>
             <Link
               href="/basvuru?takip=1"
-              className="hover:text-white transition-colors"
+              className="hover:text-[#0B1324] transition-colors"
             >
               Başvuru Takip
             </Link>
@@ -102,13 +99,13 @@ export default function MerdibanLandingPage() {
           <div className="flex items-center gap-2">
             <Link
               href="/panel"
-              className="rounded-full px-3.5 py-1.5 text-xs font-medium text-zinc-300 hover:text-white hover:bg-white/[0.08] transition-colors"
+              className="rounded-full px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
             >
               Üye Girişi
             </Link>
             <Link
               href="/basvuru"
-              className="rounded-full bg-white hover:bg-zinc-200 px-4 py-1.5 text-xs font-semibold text-[#050608] transition-colors"
+              className="rounded-full bg-[#0B1324] hover:bg-slate-800 px-4 py-1.5 text-xs font-semibold text-white transition-colors"
             >
               Başvuru Yap
             </Link>
@@ -116,49 +113,47 @@ export default function MerdibanLandingPage() {
         </header>
       </div>
 
-      {/* Hero Section — Centered Massive Typography */}
-      <section
-        id="platform"
-        className="relative z-10 max-w-6xl mx-auto px-6 pt-36 pb-20 sm:pt-44 sm:pb-28 text-center"
-      >
-        <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.1] bg-white/[0.04] backdrop-blur px-3.5 py-1.5 text-[11px] font-medium text-zinc-300 mb-8">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-          500 Yıllık Merdiban Geleneği • merdiban.com.tr
+      {/* Hero Section */}
+      <section className="relative z-10 max-w-6xl mx-auto px-6 pt-36 pb-16 sm:pt-44 sm:pb-24 text-center">
+        <div className="inline-flex items-center gap-2 rounded-full border border-teal-200/80 bg-white/80 backdrop-blur px-4 py-1.5 text-xs font-semibold text-[#0F766E] shadow-sm mb-7">
+          <Sparkles className="h-3.5 w-3.5 text-[#C89B3C]" />
+          SMMM Ofisleri İçin Yeni Nesil Muhasebe Otomasyonu
         </div>
 
-        <h1 className="mx-auto max-w-4xl text-4xl sm:text-6xl lg:text-[68px] font-semibold tracking-[-0.04em] leading-[1.04] bg-gradient-to-b from-white via-white to-zinc-400 bg-clip-text text-transparent">
-          Verileriniz sizin.
+        <h1 className="mx-auto max-w-4xl text-4xl sm:text-6xl lg:text-[66px] font-bold tracking-[-0.035em] leading-[1.06] text-[#0B1324]">
+          Evrakları bırakın
           <br />
-          Muhasebeniz otonom.
+          <span className="bg-gradient-to-r from-[#0D9488] via-[#1D4ED8] to-[#C89B3C] bg-clip-text text-transparent">
+            Fişleriniz hazır olsun
+          </span>
         </h1>
 
-        <p className="mx-auto mt-6 max-w-2xl text-base sm:text-lg text-zinc-400 leading-relaxed font-normal">
-          SMMM ofisleri için sıfır halüsinasyonlu Rust TDHP motoru ve yerel GPU
-          Vision OCR. GİB e-Fatura ZIP&apos;lerini, fiş fotoğraflarını ve banka
-          ekstrelerini saniyeler içinde onaylı yevmiye fişine dönüştürün.
+        <p className="mx-auto mt-6 max-w-xl text-base sm:text-lg text-slate-600 leading-relaxed">
+          GİB e-Fatura paketlerini, WhatsApp fiş fotoğraflarını ve banka
+          ekstrelerini saniyeler içinde yevmiye fişine çevirin — tek tıkla
+          Luca&apos;ya aktarın
         </p>
 
         <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
           <Link
             href="/basvuru"
-            className="inline-flex items-center gap-2 rounded-full bg-white hover:bg-zinc-200 px-7 py-3.5 text-sm font-semibold text-[#050608] shadow-[0_0_40px_rgba(255,255,255,0.18)] transition-all"
+            className="inline-flex items-center gap-2 rounded-full bg-[#0B1324] hover:bg-slate-800 px-7 py-3.5 text-sm font-semibold text-white shadow-[0_12px_30px_rgba(11,19,36,0.22)] transition-all"
           >
             Üyelik Başvurusu Yap
             <ArrowRight className="h-4 w-4" />
           </Link>
           <Link
             href="/panel"
-            className="inline-flex items-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.04] hover:bg-white/[0.09] px-7 py-3.5 text-sm font-medium text-white backdrop-blur transition-all"
+            className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white/90 hover:bg-white px-7 py-3.5 text-sm font-semibold text-[#0B1324] shadow-sm transition-all"
           >
             Üye Girişi
-            <ArrowUpRight className="h-4 w-4 text-zinc-400" />
+            <ArrowUpRight className="h-4 w-4 text-slate-500" />
           </Link>
         </div>
 
-        {/* Cinematic Framed Software Stage (UmbrelOS-Inspired Interactive Window) */}
-        <div className="mt-16 sm:mt-20 mx-auto max-w-5xl">
-          {/* Pill Switcher Above Stage */}
-          <div className="inline-flex flex-wrap justify-center gap-1.5 rounded-full bg-white/[0.04] border border-white/[0.08] p-1.5 mb-6">
+        {/* Interactive Product Stage — Deep Luminous Indigo/Teal Glass Showcase */}
+        <div id="onizleme" className="mt-16 sm:mt-20 mx-auto max-w-5xl">
+          <div className="inline-flex flex-wrap justify-center gap-1.5 rounded-full bg-white border border-slate-200/90 shadow-sm p-1.5 mb-6">
             {SHOWCASE_TABS.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -166,168 +161,124 @@ export default function MerdibanLandingPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`rounded-full px-4 py-1.5 text-xs font-medium transition-all flex items-center gap-2 ${
+                  className={`rounded-full px-5 py-2 text-xs font-semibold transition-all ${
                     active
-                      ? "bg-white text-[#050608] shadow-sm"
-                      : "text-zinc-400 hover:text-white"
+                      ? "bg-[#0B1324] text-white shadow-sm"
+                      : "text-slate-600 hover:text-[#0B1324]"
                   }`}
                 >
-                  <span>{tab.label}</span>
-                  <span
-                    className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
-                      active
-                        ? "bg-[#050608]/10 text-[#050608]"
-                        : "bg-white/[0.06] text-zinc-400"
-                    }`}
-                  >
-                    {tab.badge}
-                  </span>
+                  {tab.label}
                 </button>
               );
             })}
           </div>
 
-          {/* macOS-Style Glassmorphic Stage Frame */}
-          <div className="relative rounded-[28px] p-[1px] bg-gradient-to-b from-white/[0.22] via-white/[0.06] to-transparent shadow-[0_32px_100px_rgba(0,0,0,0.85)]">
-            <div className="rounded-[27px] bg-[#0B0E14] overflow-hidden text-left">
-              {/* Window Chrome */}
-              <div className="px-5 py-3.5 border-b border-white/[0.07] bg-white/[0.02] flex items-center justify-between">
+          <div
+            className="rounded-[28px] p-1.5 shadow-[0_30px_90px_rgba(15,23,42,0.18)]"
+            style={{
+              background:
+                "linear-gradient(135deg, rgba(13,148,136,0.55) 0%, rgba(30,58,138,0.65) 50%, rgba(200,155,60,0.55) 100%)",
+            }}
+          >
+            <div
+              className="rounded-[24px] overflow-hidden text-left text-white relative"
+              style={{
+                background:
+                  "radial-gradient(ellipse 80% 70% at 85% 15%, rgba(13,148,136,0.22), transparent 60%), radial-gradient(ellipse 60% 60% at 10% 90%, rgba(200,155,60,0.18), transparent 60%), linear-gradient(160deg, #101B33 0%, #0C1426 100%)",
+              }}
+            >
+              {/* Window Top Bar */}
+              <div className="px-5 py-3.5 border-b border-white/10 bg-white/[0.03] flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-rose-400/80" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
                 </div>
-                <div className="rounded-full bg-white/[0.05] border border-white/[0.06] px-3.5 py-1 font-mono text-[11px] text-zinc-400 flex items-center gap-1.5">
-                  <Lock className="h-3 w-3 text-emerald-400" />
+                <div className="rounded-full bg-white/[0.07] px-3.5 py-1 font-mono text-[11px] text-slate-300">
                   merdiban.com.tr/panel
                 </div>
-                <div className="text-[11px] font-mono text-emerald-400">
-                  ● CANLI MOTOR
+                <div className="text-[11px] font-medium text-teal-300">
+                  Canlı Önizleme
                 </div>
               </div>
 
-              {/* Dynamic Stage Content */}
-              <div className="p-6 sm:p-8 min-h-[340px]">
+              <div className="p-6 sm:p-9 min-h-[300px]">
                 {activeTab === "efatura" && (
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-                    <div className="lg:col-span-5 space-y-4">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
-                        <FileCode2 className="h-3 w-3" />
-                        Katman 1 • Deterministik Rust Motoru
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-center">
+                    <div className="lg:col-span-5 space-y-3">
+                      <span className="inline-block rounded-full bg-teal-400/15 border border-teal-400/30 px-3 py-1 text-[11px] font-semibold text-teal-200">
+                        Toplu e-Fatura
                       </span>
-                      <h3 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
-                        GİB ZIP paketini açmadan bırakın. 76 fatura 3 saniyede
-                        fişlensin.
+                      <h3 className="text-2xl font-bold tracking-tight">
+                        GİB ZIP paketini açmadan sürükleyin
                       </h3>
-                      <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                        İç içe gelen <code>secili_faturalar.zip</code>{" "}
-                        arşivlerini otomatik açar, VKN/TCKN doğrulaması yapar,
-                        %1/%10/%20 KDV ve tevkifatı kuruşu kuruşuna TDHP
-                        hesaplarına dağıtır.
+                      <p className="text-sm text-slate-300 leading-relaxed">
+                        Onlarca alış ve satış faturası saniyeler içinde kontrol
+                        edilir, KDV oranlarına göre ayrılır ve onayınıza hazır
+                        hale gelir
                       </p>
-                      <div className="grid grid-cols-2 gap-3 pt-1">
-                        <div className="rounded-2xl bg-white/[0.03] border border-white/[0.07] p-3">
-                          <div className="font-mono text-lg font-semibold text-white">
-                            76 / 76
-                          </div>
-                          <div className="text-[11px] text-zinc-500">
-                            Gerçek GİB XML başarısı
-                          </div>
-                        </div>
-                        <div className="rounded-2xl bg-white/[0.03] border border-white/[0.07] p-3">
-                          <div className="font-mono text-lg font-semibold text-emerald-400">
-                            0,00 ₺
-                          </div>
-                          <div className="text-[11px] text-zinc-500">
-                            Matrah sapması
-                          </div>
-                        </div>
-                      </div>
                     </div>
 
-                    <div className="lg:col-span-7 rounded-2xl bg-[#07090E] border border-white/[0.08] p-5 space-y-3 font-mono text-xs">
-                      <div className="flex items-center justify-between text-zinc-400 pb-2 border-b border-white/[0.06]">
-                        <span>secili_faturalar.zip → 76 UBL-TR XML</span>
-                        <span className="text-emerald-400">DENK ✓</span>
+                    <div className="lg:col-span-7 rounded-2xl bg-[#091020]/80 border border-white/10 p-5 space-y-2.5 font-mono text-xs">
+                      <div className="flex justify-between text-slate-400 pb-2 border-b border-white/10">
+                        <span>Ekim_Faturalari.zip • 76 Fatura</span>
+                        <span className="text-emerald-300 font-semibold">
+                          Tam Denk ✓
+                        </span>
                       </div>
-                      <div className="space-y-2 text-[11px]">
-                        <div className="flex justify-between py-1.5 px-3 rounded-lg bg-white/[0.03]">
-                          <span className="text-zinc-300">
-                            120.01 • Alıcılar (Satış e-Faturaları)
-                          </span>
-                          <span className="text-white">442.063,34 B</span>
-                        </div>
-                        <div className="flex justify-between py-1.5 px-3 rounded-lg bg-white/[0.02]">
-                          <span className="text-emerald-300">
-                            600 • Yurtiçi Satışlar (%1 + %20)
-                          </span>
-                          <span className="text-emerald-300">432.792,01 A</span>
-                        </div>
-                        <div className="flex justify-between py-1.5 px-3 rounded-lg bg-white/[0.02]">
-                          <span className="text-zinc-400">
-                            391.01 / 391.20 • Hesaplanan KDV
-                          </span>
-                          <span className="text-zinc-200">9.271,33 A</span>
-                        </div>
-                        <div className="flex justify-between py-1.5 px-3 rounded-lg bg-white/[0.03]">
-                          <span className="text-[#E6C77E]">
-                            191.01 / 191.10 / 191.20 • İnd. KDV (69 Alış)
-                          </span>
-                          <span className="text-[#E6C77E]">30.997,33 B</span>
-                        </div>
+                      <div className="flex justify-between py-2 px-3 rounded-xl bg-white/[0.04]">
+                        <span>600 • Yurtiçi Satışlar</span>
+                        <span className="text-emerald-300">432.792,01 ₺</span>
+                      </div>
+                      <div className="flex justify-between py-2 px-3 rounded-xl bg-white/[0.04]">
+                        <span>391 • Hesaplanan KDV</span>
+                        <span>9.271,33 ₺</span>
+                      </div>
+                      <div className="flex justify-between py-2 px-3 rounded-xl bg-white/[0.04]">
+                        <span>191 • İndirilecek KDV (%1 / %10 / %20)</span>
+                        <span className="text-[#F4D58D]">30.997,33 ₺</span>
                       </div>
                     </div>
                   </div>
                 )}
 
                 {activeTab === "ocr" && (
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-                    <div className="lg:col-span-5 space-y-4">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#C89B3C]/15 border border-[#C89B3C]/30 px-2.5 py-0.5 text-[11px] font-medium text-[#F4D58D]">
-                        <ScanLine className="h-3 w-3" />
-                        Yerel GPU Vision OCR • KVKK %100
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-center">
+                    <div className="lg:col-span-5 space-y-3">
+                      <span className="inline-block rounded-full bg-amber-400/15 border border-amber-400/30 px-3 py-1 text-[11px] font-semibold text-[#F4D58D]">
+                        Akıllı Fiş Okuma
                       </span>
-                      <h3 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
-                        WhatsApp fiş fotoğrafı yükleyin. %70/%30 KKEG otomatik
-                        kesilsin.
+                      <h3 className="text-2xl font-bold tracking-tight">
+                        WhatsApp fişini atın, KKEG&apos;si otomatik kesilsin
                       </h3>
-                      <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                        Binek araç akaryakıt ve bakım fişlerinde GVK md. 40/5
-                        uyarınca matrah ve KDV&apos;yi %70 gider, %30 KKEG
-                        olarak ayırır; 950.01 / 951.01 nazım hesaplarını anında
-                        oluşturur.
+                      <p className="text-sm text-slate-300 leading-relaxed">
+                        Akaryakıt ve binek araç giderlerinde %70/%30 gider-KKEG
+                        ayrımı ve 950/951 nazım hesapları elle uğraşmadan
+                        oluşur
                       </p>
                     </div>
 
-                    <div className="lg:col-span-7 rounded-2xl bg-[#07090E] border border-white/[0.08] p-5 space-y-2 font-mono text-[11px]">
-                      <div className="flex items-center justify-between text-zinc-400 pb-2 border-b border-white/[0.06]">
-                        <span>OPET PETROLCÜLÜK A.Ş. • ÖKC Fiş #0100</span>
+                    <div className="lg:col-span-7 rounded-2xl bg-[#091020]/80 border border-white/10 p-5 space-y-2 font-mono text-xs">
+                      <div className="flex justify-between text-slate-400 pb-2 border-b border-white/10">
+                        <span>OPET Akaryakıt Fişi</span>
                         <span className="text-[#F4D58D]">2.400,00 ₺</span>
                       </div>
-                      <div className="flex justify-between py-1.5 px-3 rounded-lg bg-white/[0.03]">
-                        <span className="text-emerald-300">
-                          770 • Akaryakıt Gideri (%70)
-                        </span>
+                      <div className="flex justify-between py-1.5 px-3 rounded-xl bg-white/[0.04]">
+                        <span className="text-teal-300">770 • Gider (%70)</span>
                         <span>1.400,00 B</span>
                       </div>
-                      <div className="flex justify-between py-1.5 px-3 rounded-lg bg-white/[0.02]">
+                      <div className="flex justify-between py-1.5 px-3 rounded-xl bg-white/[0.04]">
                         <span className="text-amber-300">
-                          770.99 • KKEG Gider + KDV (%30)
+                          770.99 • KKEG + KDV (%30)
                         </span>
                         <span>720,00 B</span>
                       </div>
-                      <div className="flex justify-between py-1.5 px-3 rounded-lg bg-white/[0.02]">
-                        <span className="text-emerald-300">
-                          191.20 • İndirilecek KDV (%70)
-                        </span>
+                      <div className="flex justify-between py-1.5 px-3 rounded-xl bg-white/[0.04]">
+                        <span className="text-teal-300">191.20 • KDV (%70)</span>
                         <span>280,00 B</span>
                       </div>
-                      <div className="flex justify-between py-1.5 px-3 rounded-lg bg-white/[0.02] text-zinc-400">
-                        <span>950.01 / 951.01 • KKEG Nazım</span>
-                        <span>720,00 B / A</span>
-                      </div>
-                      <div className="flex justify-between py-1.5 px-3 rounded-lg bg-white/[0.04] text-white font-semibold">
-                        <span>100.01 • Merkez Kasa</span>
+                      <div className="flex justify-between py-1.5 px-3 rounded-xl bg-white/[0.06] font-semibold">
+                        <span>100.01 • Kasa</span>
                         <span>2.400,00 A</span>
                       </div>
                     </div>
@@ -335,94 +286,75 @@ export default function MerdibanLandingPage() {
                 )}
 
                 {activeTab === "banka" && (
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-                    <div className="lg:col-span-5 space-y-4">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/10 border border-sky-500/20 px-2.5 py-0.5 text-[11px] font-medium text-sky-300">
-                        <FileSpreadsheet className="h-3 w-3" />
-                        Akıllı Türk Banka Antet Tarayıcı
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-center">
+                    <div className="lg:col-span-5 space-y-3">
+                      <span className="inline-block rounded-full bg-sky-400/15 border border-sky-400/30 px-3 py-1 text-[11px] font-semibold text-sky-200">
+                        Banka Ekstreleri
                       </span>
-                      <h3 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
-                        Ham banka Excel&apos;ini atın. 583 hareket 32 günlük
-                        fişe dönüşsün.
+                      <h3 className="text-2xl font-bold tracking-tight">
+                        Yüzlerce banka hareketini tek seferde fişleyin
                       </h3>
-                      <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                        VakıfBank, Garanti, İş Bankası, Ziraat vb. üst bilgi
-                        satırlı ekstrelerden işlem tablosunu otomatik algılar;
-                        POS batch, komisyon, EFT/FAST ve vergi ödemelerini
-                        ayrıştırır.
+                      <p className="text-sm text-slate-300 leading-relaxed">
+                        Bankadan indirdiğiniz Excel ekstresini olduğu gibi
+                        yükleyin — POS tahsilatları, komisyonlar ve havaleler
+                        günlük fişlere dönüşsün
                       </p>
                     </div>
 
-                    <div className="lg:col-span-7 rounded-2xl bg-[#07090E] border border-white/[0.08] p-5 space-y-2.5 font-mono text-[11px]">
-                      <div className="flex justify-between text-zinc-400 pb-2 border-b border-white/[0.06]">
-                        <span>HesapEkstresi_Ekim.xlsx</span>
-                        <span className="text-sky-300">
-                          583 Hareket → 32 Fiş
-                        </span>
+                    <div className="lg:col-span-7 rounded-2xl bg-[#091020]/80 border border-white/10 p-5 space-y-2.5 font-mono text-xs">
+                      <div className="flex justify-between text-slate-400 pb-2 border-b border-white/10">
+                        <span>Aylık Banka Ekstresi</span>
+                        <span className="text-sky-300">583 Hareket → 32 Fiş</span>
                       </div>
-                      <div className="flex justify-between py-1.5 px-3 rounded-lg bg-white/[0.03]">
-                        <span>102.01 ↔ 108.01 • POS Batch Tahsilatı</span>
-                        <span className="text-emerald-400">+28.842,00 ₺</span>
+                      <div className="flex justify-between py-2 px-3 rounded-xl bg-white/[0.04]">
+                        <span>102 ↔ 108 • POS Tahsilatları</span>
+                        <span className="text-emerald-300">+28.842,00 ₺</span>
                       </div>
-                      <div className="flex justify-between py-1.5 px-3 rounded-lg bg-white/[0.02]">
-                        <span>780.01 • POS &amp; EFT Komisyon Gideri</span>
+                      <div className="flex justify-between py-2 px-3 rounded-xl bg-white/[0.04]">
+                        <span>780 • Banka &amp; POS Komisyonu</span>
                         <span className="text-amber-300">-597,68 ₺</span>
                       </div>
-                      <div className="flex justify-between py-1.5 px-3 rounded-lg bg-white/[0.02]">
-                        <span>335.01 • Aylık Bordro FAST Ödemeleri</span>
-                        <span className="text-zinc-300">-175.520,20 ₺</span>
+                      <div className="flex justify-between py-2 px-3 rounded-xl bg-white/[0.04]">
+                        <span>335 • Personel Maaş Ödemeleri</span>
+                        <span>-175.520,20 ₺</span>
                       </div>
                     </div>
                   </div>
                 )}
 
                 {activeTab === "bdp" && (
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-                    <div className="lg:col-span-5 space-y-4">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
-                        <ShieldCheck className="h-3 w-3" />
-                        GİB BDP &amp; Luca Delta Hazır
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-center">
+                    <div className="lg:col-span-5 space-y-3">
+                      <span className="inline-block rounded-full bg-emerald-400/15 border border-emerald-400/30 px-3 py-1 text-[11px] font-semibold text-emerald-200">
+                        Beyanname &amp; Luca
                       </span>
-                      <h3 className="text-xl sm:text-2xl font-semibold tracking-tight text-white">
-                        Onayladığınız fişlerden tek tıkla KDV-1 XML ve Luca
-                        Excel üretin.
+                      <h3 className="text-2xl font-bold tracking-tight">
+                        Tek tıkla Luca aktarımı ve KDV-1 XML
                       </h3>
-                      <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                        7491 sayılı Kanun ödeme şartlı KDV-2 tevkifat ayrımı,
-                        önceki dönemden devreden KDV ve yalnızca henüz
-                        aktarılmamış fişleri çıkaran delta-only Luca ihracı.
+                      <p className="text-sm text-slate-300 leading-relaxed">
+                        Onayladığınız fişler hiç mükerrer kayıt olmadan
+                        Luca&apos;ya aktarılır, KDV-1 ve KDV-2 beyanname
+                        taslağınız anında indirilir
                       </p>
                     </div>
 
-                    <div className="lg:col-span-7 rounded-2xl bg-[#07090E] border border-white/[0.08] p-5 font-mono text-[11px] text-zinc-300 space-y-1.5">
-                      <div className="text-zinc-500">
-                        &lt;beyanname kodVer=&quot;KDV1_35&quot;&gt;
+                    <div className="lg:col-span-7 rounded-2xl bg-[#091020]/80 border border-white/10 p-5 space-y-2.5 font-mono text-xs">
+                      <div className="flex justify-between text-slate-400 pb-2 border-b border-white/10">
+                        <span>KDV-1 Beyanname Özeti</span>
+                        <span className="text-emerald-300">GİB BDP Hazır</span>
                       </div>
-                      <div className="pl-4">
-                        &lt;toplamMatrah&gt;
-                        <span className="text-white font-semibold">
-                          45000.00
-                        </span>
-                        &lt;/toplamMatrah&gt;
+                      <div className="flex justify-between py-2 px-3 rounded-xl bg-white/[0.04]">
+                        <span>Toplam Matrah</span>
+                        <span>45.000,00 ₺</span>
                       </div>
-                      <div className="pl-4">
-                        &lt;hesaplananKdv&gt;
-                        <span className="text-emerald-400 font-semibold">
-                          9000.00
-                        </span>
-                        &lt;/hesaplananKdv&gt;
+                      <div className="flex justify-between py-2 px-3 rounded-xl bg-white/[0.04]">
+                        <span>Hesaplanan KDV</span>
+                        <span className="text-emerald-300">9.000,00 ₺</span>
                       </div>
-                      <div className="pl-4">
-                        &lt;oncekiDonemdenDevredenKdv&gt;
-                        <span className="text-[#F4D58D]">50966.76</span>
-                        &lt;/oncekiDonemdenDevredenKdv&gt;
+                      <div className="flex justify-between py-2 px-3 rounded-xl bg-white/[0.04]">
+                        <span>Sonraki Döneme Devreden KDV</span>
+                        <span className="text-[#F4D58D]">42.041,76 ₺</span>
                       </div>
-                      <div className="pl-4">
-                        &lt;sonrakiDonemeDevredenKdv&gt;
-                        <span className="text-sky-300">42041.76</span>
-                        &lt;/sonrakiDonemeDevredenKdv&gt;
-                      </div>
-                      <div className="text-zinc-500">&lt;/beyanname&gt;</div>
                     </div>
                   </div>
                 )}
@@ -432,188 +364,179 @@ export default function MerdibanLandingPage() {
         </div>
       </section>
 
-      {/* Apple / Umbrel Bento Grid */}
-      <section id="bento" className="relative z-10 max-w-6xl mx-auto px-6 py-24">
-        <div className="text-center max-w-2xl mx-auto mb-16">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#E6C77E]">
-            Bütünleşik Mimari
+      {/* Bento Feature Grid — Clean Bright Cards with Soft Color Depth */}
+      <section id="ozellikler" className="relative z-10 max-w-6xl mx-auto px-6 py-20">
+        <div className="text-center max-w-2xl mx-auto mb-14">
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#0D9488]">
+            Tek Panelde Her Şey
           </p>
-          <h2 className="mt-3 text-3xl sm:text-5xl font-semibold tracking-[-0.03em] text-white">
-            Ofisinizin tüm mali iş akışı, tek kusursuz yüzeyde.
+          <h2 className="mt-2.5 text-3xl sm:text-4xl font-bold tracking-tight text-[#0B1324]">
+            Ofisinizin günlük iş yükünü saatlerden dakikalara indirin
           </h2>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-6 gap-5">
-          {/* Large Bento 1 */}
-          <div className="md:col-span-4 rounded-[28px] bg-[#0B0E14] border border-white/[0.08] p-8 flex flex-col justify-between overflow-hidden relative">
-            <div className="max-w-md">
-              <div className="h-10 w-10 rounded-2xl bg-white/[0.06] border border-white/[0.08] flex items-center justify-center mb-5">
-                <Cpu className="h-5 w-5 text-[#E6C77E]" />
+          <div className="md:col-span-4 rounded-[26px] bg-white border border-slate-200/90 shadow-sm p-8 flex flex-col justify-between">
+            <div className="max-w-lg">
+              <div className="h-11 w-11 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center mb-5">
+                <ShieldCheck className="h-5 w-5 text-[#0D9488]" />
               </div>
-              <h3 className="text-2xl font-semibold tracking-tight text-white">
-                Sıfır Yurtdışı Bulut. %100 Yerel Yapay Zekâ.
+              <h3 className="text-2xl font-bold tracking-tight text-[#0B1324]">
+                Verileriniz sadece Türkiye&apos;de kalır
               </h3>
-              <p className="mt-3 text-sm text-zinc-400 leading-relaxed">
-                Mükellef faturalarınız, banka ekstreleriniz ve kimlik
-                bilgileriniz hiçbir dış AI servisine gönderilmez. Her ofis kendi
-                izole veritabanı katmanında (PostgreSQL RLS) çalışır.
+              <p className="mt-2.5 text-sm text-slate-600 leading-relaxed">
+                Mükellef faturaları, banka ekstreleri ve şifreler yurtdışı
+                servislere gönderilmez — her ofis tamamen kendine özel izole
+                alanda çalışır
               </p>
             </div>
-            <div className="mt-8 grid grid-cols-3 gap-3 font-mono text-xs">
-              <div className="rounded-2xl bg-white/[0.03] border border-white/[0.06] p-3.5">
-                <div className="text-emerald-400 font-semibold">AES-256-GCM</div>
-                <div className="text-[11px] text-zinc-500 mt-0.5">
-                  Şifreli Portal Kasası
-                </div>
-              </div>
-              <div className="rounded-2xl bg-white/[0.03] border border-white/[0.06] p-3.5">
-                <div className="text-[#F4D58D] font-semibold">Argon2id</div>
-                <div className="text-[11px] text-zinc-500 mt-0.5">
-                  Yetki &amp; Şifre Koruması
-                </div>
-              </div>
-              <div className="rounded-2xl bg-white/[0.03] border border-white/[0.06] p-3.5">
-                <div className="text-white font-semibold">KVKK %100</div>
-                <div className="text-[11px] text-zinc-500 mt-0.5">
-                  Türkiye İçi Altyapı
-                </div>
-              </div>
+            <div className="mt-7 flex flex-wrap gap-2.5 text-xs font-semibold">
+              <span className="rounded-full bg-slate-100 text-slate-700 px-3.5 py-1.5">
+                KVKK Tam Uyumlu
+              </span>
+              <span className="rounded-full bg-teal-50 text-[#0F766E] px-3.5 py-1.5">
+                Ofislere Özel İzolasyon
+              </span>
+              <span className="rounded-full bg-amber-50 text-amber-800 px-3.5 py-1.5">
+                Tam Denetim İzi
+              </span>
             </div>
           </div>
 
-          {/* Small Bento 2 */}
-          <div className="md:col-span-2 rounded-[28px] bg-gradient-to-b from-[#131926] to-[#0B0E14] border border-white/[0.08] p-8 flex flex-col justify-between">
+          <div
+            className="md:col-span-2 rounded-[26px] p-8 text-white flex flex-col justify-between shadow-md"
+            style={{
+              background:
+                "linear-gradient(155deg, #0F1E36 0%, #134E4A 100%)",
+            }}
+          >
             <div>
-              <div className="h-10 w-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/20 flex items-center justify-center mb-5">
-                <Sparkles className="h-5 w-5 text-emerald-300" />
+              <div className="h-11 w-11 rounded-2xl bg-white/10 flex items-center justify-center mb-5">
+                <ScanLine className="h-5 w-5 text-[#F4D58D]" />
               </div>
-              <h3 className="text-xl font-semibold tracking-tight text-white">
-                Şirket Başı 100 OCR
-              </h3>
-              <p className="mt-2.5 text-sm text-zinc-400 leading-relaxed">
-                Her mükellef için aylık 100 fotoğraf/PDF fiş okuma kotası + %15
-                esnek aşım tamponu. XML ve banka ekstreleri tamamen sınırsız.
+              <h3 className="text-xl font-bold">Şirket Başı 100 OCR</h3>
+              <p className="mt-2 text-xs text-slate-200 leading-relaxed">
+                Her mükellef için aylık 100 fiş/fatura okuma kotası — e-Fatura
+                ve banka ekstreleri tamamen sınırsız
               </p>
             </div>
-            <div className="mt-6 font-mono text-3xl font-semibold text-emerald-300">
-              100<span className="text-sm text-zinc-500 font-normal"> / şkt</span>
+            <div className="mt-6 font-mono text-3xl font-bold text-[#F4D58D]">
+              100 <span className="text-xs font-normal text-slate-300">/ şirket</span>
             </div>
           </div>
 
-          {/* Small Bento 3 */}
-          <div className="md:col-span-3 rounded-[28px] bg-[#0B0E14] border border-white/[0.08] p-8">
-            <div className="h-10 w-10 rounded-2xl bg-white/[0.06] border border-white/[0.08] flex items-center justify-center mb-5">
-              <KeyRound className="h-5 w-5 text-sky-300" />
+          <div className="md:col-span-3 rounded-[26px] bg-white border border-slate-200/90 shadow-sm p-8">
+            <div className="h-11 w-11 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center mb-5">
+              <KeyRound className="h-5 w-5 text-[#B4831D]" />
             </div>
-            <h3 className="text-xl font-semibold tracking-tight text-white">
-              Mali Mühür &amp; E-Tebligat Takibi
+            <h3 className="text-xl font-bold text-[#0B1324]">
+              Şifreli Kasa &amp; E-Tebligat Takibi
             </h3>
-            <p className="mt-2.5 text-sm text-zinc-400 leading-relaxed">
-              VUK md. 107/A uyarınca 5 günlük tebliğ sayılma ve 30 günlük itiraz
-              sürelerini kaçırmayın; GİB/SGK şifrelerini denetim izli kasada
-              saklayın.
+            <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+              Mükellef GİB/SGK şifrelerini ve Mali Mühür bitiş tarihlerini
+              güvende tutun, e-Tebligat 5 ve 30 günlük sürelerini kaçırmayın
             </p>
           </div>
 
-          {/* Small Bento 4 */}
-          <div className="md:col-span-3 rounded-[28px] bg-[#0B0E14] border border-white/[0.08] p-8">
-            <div className="h-10 w-10 rounded-2xl bg-white/[0.06] border border-white/[0.08] flex items-center justify-center mb-5">
-              <ShieldCheck className="h-5 w-5 text-[#E6C77E]" />
+          <div className="md:col-span-3 rounded-[26px] bg-white border border-slate-200/90 shadow-sm p-8">
+            <div className="h-11 w-11 rounded-2xl bg-sky-50 border border-sky-200 flex items-center justify-center mb-5">
+              <Receipt className="h-5 w-5 text-sky-600" />
             </div>
-            <h3 className="text-xl font-semibold tracking-tight text-white">
-              Mizan, KDV İade, FGK &amp; Asgari KV
+            <h3 className="text-xl font-bold text-[#0B1324]">
+              Mizan, KDV İade &amp; Vergi Simülatörü
             </h3>
-            <p className="mt-2.5 text-sm text-zinc-400 leading-relaxed">
-              Negatif kasa/banka uyarıları, 100/131 Adat risk raporu, İndirilecek
-              &amp; Yüklenilen KDV İade Excel tabloları ve Şahıs vs. Ltd.
-              simülatörü tek panelde.
+            <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+              Negatif kasa/banka uyarıları, KDV İade Excel tabloları, Adat risk
+              analizi ve Şahıs vs. Limited karşılaştırması elinizin altında
             </p>
           </div>
         </div>
       </section>
 
       {/* 3-Step Onboarding Strip */}
-      <section className="relative z-10 max-w-6xl mx-auto px-6 py-16">
-        <div className="rounded-[28px] bg-[#0B0E14] border border-white/[0.08] p-8 sm:p-12">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+      <section className="relative z-10 max-w-6xl mx-auto px-6 py-10">
+        <div
+          className="rounded-[28px] p-8 sm:p-12 text-white shadow-lg"
+          style={{
+            background:
+              "radial-gradient(ellipse 60% 80% at 90% 20%, rgba(200,155,60,0.22), transparent 60%), linear-gradient(135deg, #0D192E 0%, #162847 100%)",
+          }}
+        >
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-9">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-400">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#F4D58D]">
                 Üyelik Süreci
               </p>
-              <h2 className="mt-2 text-2xl sm:text-3xl font-semibold tracking-tight text-white">
-                Onaylı ofis üyeliği, 3 net adımda.
+              <h2 className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight">
+                3 adımda ofisinizi açın
               </h2>
             </div>
             <Link
               href="/basvuru?takip=1"
-              className="text-xs font-medium text-zinc-400 hover:text-white inline-flex items-center gap-1"
+              className="text-xs font-semibold text-teal-300 hover:text-white inline-flex items-center gap-1"
             >
-              Mevcut başvurunuzu takip edin
+              Başvurunuzu takip edin
               <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="rounded-2xl bg-white/[0.025] border border-white/[0.06] p-6">
-              <div className="font-mono text-xs text-[#E6C77E] mb-3">01</div>
-              <h3 className="text-base font-semibold text-white">
-                Online Başvuru
-              </h3>
-              <p className="mt-2 text-xs text-zinc-400 leading-relaxed">
-                Paketinizi seçin, ofis bilgilerinizi ve panel şifrenizi girin.
-                Anında takip kodunuzu alın.
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="rounded-2xl bg-white/[0.06] border border-white/10 p-6">
+              <div className="font-mono text-xs font-bold text-[#F4D58D] mb-2">
+                01
+              </div>
+              <h3 className="text-base font-bold">Online Başvuru</h3>
+              <p className="mt-1.5 text-xs text-slate-300 leading-relaxed">
+                Paketinizi seçin, ofis bilgilerinizi ve şifrenizi girip takip
+                kodunuzu alın
               </p>
             </div>
-            <div className="rounded-2xl bg-white/[0.025] border border-white/[0.06] p-6">
-              <div className="font-mono text-xs text-emerald-400 mb-3">02</div>
-              <h3 className="text-base font-semibold text-white">
-                Onay &amp; Ödeme
-              </h3>
-              <p className="mt-2 text-xs text-zinc-400 leading-relaxed">
-                Başvurunuz onaylandığında takip ekranınızda ödeme referansınız
-                ve IBAN bilgisi görünür.
+            <div className="rounded-2xl bg-white/[0.06] border border-white/10 p-6">
+              <div className="font-mono text-xs font-bold text-teal-300 mb-2">
+                02
+              </div>
+              <h3 className="text-base font-bold">Onay &amp; Ödeme</h3>
+              <p className="mt-1.5 text-xs text-slate-300 leading-relaxed">
+                Başvurunuz onaylandığında takip ekranınızda ödeme bilgileriniz
+                açılır
               </p>
             </div>
-            <div className="rounded-2xl bg-white/[0.025] border border-white/[0.06] p-6">
-              <div className="font-mono text-xs text-white mb-3">03</div>
-              <h3 className="text-base font-semibold text-white">
-                Anında Aktivasyon
-              </h3>
-              <p className="mt-2 text-xs text-zinc-400 leading-relaxed">
-                Ödeme doğrulandığı saniye ofis hesabınız açılır; belirlediğiniz
-                şifreyle hemen giriş yaparsınız.
+            <div className="rounded-2xl bg-white/[0.06] border border-white/10 p-6">
+              <div className="font-mono text-xs font-bold text-white mb-2">
+                03
+              </div>
+              <h3 className="text-base font-bold">Anında Giriş</h3>
+              <p className="mt-1.5 text-xs text-slate-300 leading-relaxed">
+                Ödeme onaylandığı saniye ofis hesabınız aktif olur ve giriş
+                yaparsınız
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Pricing — 6 Clean Minimalist Cards */}
-      <section
-        id="paketler"
-        className="relative z-10 max-w-6xl mx-auto px-6 py-24"
-      >
+      {/* Pricing — 6 Clean Light-Studio Cards */}
+      <section id="paketler" className="relative z-10 max-w-6xl mx-auto px-6 py-24">
         <div className="text-center max-w-2xl mx-auto">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#E6C77E]">
-            Paketler &amp; Fiyatlandırma
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#0D9488]">
+            Paketler
           </p>
-          <h2 className="mt-3 text-3xl sm:text-5xl font-semibold tracking-[-0.03em] text-white">
-            Sade, ölçeklenen ofis paketleri.
+          <h2 className="mt-2.5 text-3xl sm:text-5xl font-bold tracking-tight text-[#0B1324]">
+            Ofisinize göre esnek paketler
           </h2>
-          <p className="mt-4 text-sm text-zinc-400">
-            e-Fatura XML/ZIP, Banka Ekstresi, Mizan ve GİB BDP XML tüm
-            paketlerde sınırsızdır. Fotoğraf/PDF OCR limiti şirket başı aylık
-            100 belgedir.
+          <p className="mt-3 text-sm text-slate-600">
+            e-Fatura, banka ekstresi, mizan ve Luca aktarımı tüm paketlerde
+            sınırsız — fotoğraf OCR limiti şirket başı aylık 100 belge
           </p>
 
-          <div className="mt-8 inline-flex rounded-full bg-white/[0.05] border border-white/[0.09] p-1">
+          <div className="mt-8 inline-flex rounded-full bg-white border border-slate-200 p-1 shadow-sm">
             <button
               type="button"
               onClick={() => setBillingCycle("monthly")}
               className={`rounded-full px-5 py-2 text-xs font-semibold transition-all ${
                 billingCycle === "monthly"
-                  ? "bg-white text-[#050608]"
-                  : "text-zinc-400 hover:text-white"
+                  ? "bg-[#0B1324] text-white"
+                  : "text-slate-600 hover:text-[#0B1324]"
               }`}
             >
               Aylık
@@ -623,8 +546,8 @@ export default function MerdibanLandingPage() {
               onClick={() => setBillingCycle("annual")}
               className={`rounded-full px-5 py-2 text-xs font-semibold transition-all ${
                 billingCycle === "annual"
-                  ? "bg-white text-[#050608]"
-                  : "text-zinc-400 hover:text-white"
+                  ? "bg-[#0D9488] text-white"
+                  : "text-slate-600 hover:text-[#0B1324]"
               }`}
             >
               Yıllık Peşin (2 Ay Hediye)
@@ -646,58 +569,70 @@ export default function MerdibanLandingPage() {
                 key={plan.tier}
                 className={`rounded-[26px] p-7 flex flex-col justify-between transition-all ${
                   isPopular
-                    ? "bg-gradient-to-b from-[#151C2C] to-[#0B0E14] border border-[#E6C77E]/60 shadow-[0_20px_70px_rgba(200,155,60,0.12)]"
-                    : "bg-[#0B0E14] border border-white/[0.08] hover:border-white/[0.16]"
+                    ? "bg-[#0B1324] text-white border-2 border-[#C89B3C] shadow-[0_20px_60px_rgba(11,19,36,0.22)]"
+                    : "bg-white text-[#0B1324] border border-slate-200/90 shadow-sm hover:shadow-md"
                 }`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-base font-semibold text-white">
-                      {plan.name}
-                    </h3>
+                    <h3 className="text-base font-bold">{plan.name}</h3>
                     {isPopular && (
-                      <span className="rounded-full bg-[#E6C77E]/15 border border-[#E6C77E]/40 px-2.5 py-0.5 text-[10px] font-semibold text-[#F4D58D]">
+                      <span className="rounded-full bg-[#C89B3C] px-2.5 py-0.5 text-[10px] font-bold text-[#0B1324]">
                         Önerilen
                       </span>
                     )}
                   </div>
 
                   <div className="mt-5 flex items-baseline gap-1.5">
-                    <span className="font-mono text-3xl font-semibold tracking-tight text-white">
+                    <span className="font-mono text-3xl font-bold tracking-tight">
                       {displayPrice}
                     </span>
                     {!plan.isCustomAgreement && (
-                      <span className="text-xs text-zinc-500">
+                      <span
+                        className={`text-xs ${
+                          isPopular ? "text-slate-400" : "text-slate-500"
+                        }`}
+                      >
                         + KDV / {billingCycle === "annual" ? "yıl" : "ay"}
                       </span>
                     )}
                   </div>
 
-                  <div className="mt-1.5 text-xs text-zinc-400">
+                  <div
+                    className={`mt-1.5 text-xs ${
+                      isPopular ? "text-teal-300" : "text-[#0F766E]"
+                    }`}
+                  >
                     {plan.perCompanyTry
                       ? `Mükellef başı ~${plan.perCompanyTry} ₺ / ay`
                       : "150+ mükellef için özel anlaşma"}
                   </div>
 
-                  <ul className="mt-6 space-y-2.5 text-xs text-zinc-300 border-t border-white/[0.06] pt-5">
+                  <ul
+                    className={`mt-6 space-y-2.5 text-xs border-t pt-5 ${
+                      isPopular
+                        ? "border-white/10 text-slate-200"
+                        : "border-slate-100 text-slate-600"
+                    }`}
+                  >
                     <li className="flex items-center gap-2.5">
-                      <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                      <Check className="h-3.5 w-3.5 text-[#0D9488] shrink-0" />
                       <span>{plan.companiesLabel}</span>
                     </li>
                     <li className="flex items-center gap-2.5">
-                      <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                      <Check className="h-3.5 w-3.5 text-[#0D9488] shrink-0" />
                       <span>{plan.ocrLimitLabel}</span>
                     </li>
                     <li className="flex items-center gap-2.5">
-                      <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                      <span>Sınırsız e-Fatura ZIP &amp; Banka Ekstresi</span>
+                      <Check className="h-3.5 w-3.5 text-[#0D9488] shrink-0" />
+                      <span>Sınırsız e-Fatura &amp; Banka Ekstresi</span>
                     </li>
                     <li className="flex items-center gap-2.5">
-                      <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                      <span>Luca Aktarım, GİB BDP XML &amp; Mizan</span>
+                      <Check className="h-3.5 w-3.5 text-[#0D9488] shrink-0" />
+                      <span>Luca Aktarım, KDV-1/2 &amp; Mizan</span>
                     </li>
                     <li className="flex items-center gap-2.5">
-                      <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                      <Check className="h-3.5 w-3.5 text-[#0D9488] shrink-0" />
                       <span>Şifreli Kasa, E-Tebligat &amp; KDV İade</span>
                     </li>
                   </ul>
@@ -707,8 +642,8 @@ export default function MerdibanLandingPage() {
                   href={`/basvuru?paket=${plan.tier}&donem=${billingCycle}`}
                   className={`mt-7 w-full inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold transition-all ${
                     isPopular
-                      ? "bg-white hover:bg-zinc-200 text-[#050608]"
-                      : "bg-white/[0.08] hover:bg-white/[0.14] text-white"
+                      ? "bg-white hover:bg-slate-100 text-[#0B1324]"
+                      : "bg-[#0B1324] hover:bg-slate-800 text-white"
                   }`}
                 >
                   {plan.isCustomAgreement
@@ -722,12 +657,12 @@ export default function MerdibanLandingPage() {
         </div>
       </section>
 
-      {/* Minimalist Accordion FAQ */}
-      <section className="relative z-10 max-w-3xl mx-auto px-6 py-20">
-        <h2 className="text-center text-2xl sm:text-3xl font-semibold tracking-tight text-white mb-10">
+      {/* Clean Accordion FAQ */}
+      <section className="relative z-10 max-w-3xl mx-auto px-6 py-16">
+        <h2 className="text-center text-2xl sm:text-3xl font-bold tracking-tight text-[#0B1324] mb-10">
           Sıkça Sorulan Sorular
         </h2>
-        <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
+        <div className="bg-white rounded-[24px] border border-slate-200/90 shadow-sm divide-y divide-slate-100 px-6">
           {FAQS.map((item, idx) => {
             const isOpen = openFaq === idx;
             return (
@@ -737,17 +672,17 @@ export default function MerdibanLandingPage() {
                   onClick={() => setOpenFaq(isOpen ? null : idx)}
                   className="w-full flex items-center justify-between gap-4 text-left"
                 >
-                  <span className="text-sm font-medium text-white">
+                  <span className="text-sm font-semibold text-[#0B1324]">
                     {item.q}
                   </span>
                   <ChevronDown
-                    className={`h-4 w-4 text-zinc-400 shrink-0 transition-transform ${
-                      isOpen ? "rotate-180 text-white" : ""
+                    className={`h-4 w-4 text-slate-400 shrink-0 transition-transform ${
+                      isOpen ? "rotate-180 text-[#0B1324]" : ""
                     }`}
                   />
                 </button>
                 {isOpen && (
-                  <p className="mt-3 text-xs sm:text-sm text-zinc-400 leading-relaxed pr-8">
+                  <p className="mt-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed pr-8">
                     {item.a}
                   </p>
                 )}
@@ -757,52 +692,23 @@ export default function MerdibanLandingPage() {
         </div>
       </section>
 
-      {/* Bottom CTA */}
-      <section className="relative z-10 max-w-4xl mx-auto px-6 py-20 text-center">
-        <h2 className="text-3xl sm:text-5xl font-semibold tracking-[-0.03em] text-white">
-          Ofisinizi geleceğe taşımaya hazır mısınız?
-        </h2>
-        <p className="mt-4 text-sm text-zinc-400">
-          500 yıllık Merdiban disipliniyle hatasız, hızlı ve KVKK uyumlu
-          muhasebe otomasyonu.
-        </p>
-        <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <Link
-            href="/basvuru"
-            className="inline-flex items-center gap-2 rounded-full bg-white hover:bg-zinc-200 px-7 py-3.5 text-sm font-semibold text-[#050608] transition-colors"
-          >
-            Üyelik Başvurusu Yap
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-          <Link
-            href="/panel"
-            className="inline-flex items-center gap-2 rounded-full border border-white/[0.14] bg-white/[0.04] hover:bg-white/[0.09] px-7 py-3.5 text-sm font-medium text-white transition-colors"
-          >
-            Üye Girişi
-          </Link>
-        </div>
-      </section>
-
-      {/* Ultra-Clean Footer */}
-      <footer className="relative z-10 border-t border-white/[0.07] py-10">
-        <div className="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500">
-          <div className="flex items-center gap-2 text-zinc-300">
-            <Landmark className="h-4 w-4 text-[#E6C77E]" />
-            <span className="font-semibold">Merdiban</span>
-            <span className="text-zinc-600">•</span>
+      {/* Footer */}
+      <footer className="relative z-10 border-t border-slate-200 bg-white py-10 mt-10">
+        <div className="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+          <div className="flex items-center gap-2 text-[#0B1324]">
+            <Landmark className="h-4 w-4 text-[#C89B3C]" />
+            <span className="font-bold">Merdiban</span>
+            <span className="text-slate-300">•</span>
             <span>merdiban.com.tr</span>
           </div>
-          <div className="flex items-center gap-6">
-            <Link href="/basvuru" className="hover:text-white transition-colors">
+          <div className="flex items-center gap-6 font-medium">
+            <Link href="/basvuru" className="hover:text-[#0B1324]">
               Başvuru
             </Link>
-            <Link
-              href="/basvuru?takip=1"
-              className="hover:text-white transition-colors"
-            >
+            <Link href="/basvuru?takip=1" className="hover:text-[#0B1324]">
               Başvuru Takip
             </Link>
-            <Link href="/panel" className="hover:text-white transition-colors">
+            <Link href="/panel" className="hover:text-[#0B1324]">
               Üye Girişi
             </Link>
           </div>
