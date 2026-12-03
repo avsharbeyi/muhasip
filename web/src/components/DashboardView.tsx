@@ -14,7 +14,6 @@ import {
   Plus,
   RefreshCw,
   Settings2,
-  ShieldCheck,
   Sparkles,
   TrendingUp,
 } from "lucide-react";
@@ -251,29 +250,10 @@ export default function DashboardView({
           <MerdibanBrand subtitle="smmm ofis paneli" />
         </div>
 
-        {/* Quick 1-Click Demo CTA */}
-        {session.role !== "ClientReadOnly" && (
-          <div className="px-4 pt-4">
-            <button
-              type="button"
-              disabled={demoBusy}
-              onClick={handleOneClickDemo}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0D9488] hover:bg-[#14B8A6] disabled:opacity-60 px-3.5 py-2.5 text-xs font-semibold text-white transition-colors shadow-sm"
-            >
-              <Sparkles className="h-4 w-4 shrink-0" />
-              <span>
-                {demoBusy
-                  ? "Demo Hazırlanıyor..."
-                  : "Örnek Vergi Levhası & Fatura Doldur"}
-              </span>
-            </button>
-          </div>
-        )}
-
         {/* Companies List */}
         <div className="px-4 pt-5 pb-3 flex-1 overflow-y-auto">
           <div className="flex items-center justify-between mb-2.5 px-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <span className="text-[11px] font-medium uppercase tracking-widest text-[#71717A]">
               Mükellefler ({companies.length})
             </span>
             {session.role !== "ClientReadOnly" && (
@@ -282,25 +262,21 @@ export default function DashboardView({
                 onClick={() =>
                   setModalState({ open: true, tab: "vergi", target: null })
                 }
-                className="inline-flex items-center gap-1 rounded-lg bg-white/10 hover:bg-white/15 px-2 py-1 text-[11px] font-medium text-teal-200 transition-colors"
+                className="inline-flex items-center gap-1 rounded-full bg-white hover:bg-zinc-200 px-2.5 py-1 text-[11px] font-semibold text-[#09090B] transition-colors"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-3 w-3" />
                 Yeni
               </button>
             )}
           </div>
 
           {loadingInit ? (
-            <div className="px-2 py-4 text-xs text-slate-400">
+            <div className="px-2 py-4 text-xs text-[#71717A]">
               Yükleniyor...
             </div>
           ) : companies.length === 0 ? (
-            <div className="rounded-xl bg-white/5 border border-white/10 p-3.5 text-xs text-slate-300 leading-relaxed">
-              Henüz mükellef eklenmemiş. Yukarıdaki{" "}
-              <strong className="text-teal-300">
-                Örnek Vergi Levhası &amp; Fatura Doldur
-              </strong>{" "}
-              butonuna tıklayarak 10 saniyede test edebilirsiniz.
+            <div className="rounded-xl bg-[#09090B] border border-white/[0.08] p-3.5 text-xs text-[#A1A1AA] leading-relaxed">
+              Henüz mükellef eklenmedi. Yeni butonuna tıklayarak ilk mükellefinizi açabilirsiniz.
             </div>
           ) : (
             <div className="space-y-1.5">
@@ -311,8 +287,8 @@ export default function DashboardView({
                     key={c.id}
                     className={`group flex items-center gap-1 rounded-xl border transition-colors ${
                       isSelected
-                        ? "bg-white/12 border-teal-400/50 text-white"
-                        : "bg-transparent border-transparent text-slate-300 hover:bg-white/5 hover:text-white"
+                        ? "bg-white/[0.08] border-white/[0.16] text-white"
+                        : "bg-transparent border-transparent text-[#A1A1AA] hover:bg-white/[0.04] hover:text-white"
                     }`}
                   >
                     <button
@@ -328,7 +304,7 @@ export default function DashboardView({
                       <div className="text-xs font-semibold truncate">
                         {c.title}
                       </div>
-                      <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400 font-mono">
+                      <div className="mt-1 flex items-center justify-between text-[11px] text-[#71717A] font-mono">
                         <span>{c.profile.vkn ?? c.profile.tckn}</span>
                         <span>{c.profile.primary_nace}</span>
                       </div>
@@ -344,7 +320,7 @@ export default function DashboardView({
                           })
                         }
                         title="Mükellef Bilgilerini Düzenle"
-                        className="mr-1.5 rounded-lg p-1.5 text-slate-400 hover:text-teal-200 hover:bg-white/10 transition-colors shrink-0"
+                        className="mr-1.5 rounded-lg p-1.5 text-[#71717A] hover:text-white hover:bg-white/[0.08] transition-colors shrink-0"
                       >
                         <Settings2 className="h-3.5 w-3.5" />
                       </button>
@@ -356,85 +332,41 @@ export default function DashboardView({
           )}
 
           {/* Executive Module Navigation */}
-          <div className="mt-6 pt-4 border-t border-white/10 space-y-1">
-            <div className="px-1 mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="mt-6 pt-4 border-t border-white/[0.08] space-y-1">
+            <div className="px-1 mb-2 text-[11px] font-medium uppercase tracking-widest text-[#71717A]">
               Modüller
             </div>
 
-            <button
-              type="button"
-              onClick={() => setActiveView("vouchers")}
-              className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
-                activeView === "vouchers"
-                  ? "bg-white/12 text-white"
-                  : "text-slate-300 hover:bg-white/5 hover:text-white"
-              }`}
-            >
-              <span className="inline-flex items-center gap-2">
-                <FileCheck2 className="h-4 w-4 text-teal-300" />
-                SMMM Onay Kuyruğu
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveView("bank")}
-              className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
-                activeView === "bank"
-                  ? "bg-white/12 text-white"
-                  : "text-slate-300 hover:bg-white/5 hover:text-white"
-              }`}
-            >
-              <span className="inline-flex items-center gap-2">
-                <Landmark className="h-4 w-4 text-teal-300" />
-                Banka &amp; Mizan
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveView("tax")}
-              className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
-                activeView === "tax"
-                  ? "bg-white/12 text-white"
-                  : "text-slate-300 hover:bg-white/5 hover:text-white"
-              }`}
-            >
-              <span className="inline-flex items-center gap-2">
-                <Calculator className="h-4 w-4 text-teal-300" />
-                Vergi Hesapları (FGK/KV)
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveView("vault")}
-              className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
-                activeView === "vault"
-                  ? "bg-white/12 text-white"
-                  : "text-slate-300 hover:bg-white/5 hover:text-white"
-              }`}
-            >
-              <span className="inline-flex items-center gap-2">
-                <KeyRound className="h-4 w-4 text-teal-300" />
-                Şifreli Kasa &amp; E-Tebligat
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveView("phase3")}
-              className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
-                activeView === "phase3"
-                  ? "bg-white/12 text-white"
-                  : "text-slate-300 hover:bg-white/5 hover:text-white"
-              }`}
-            >
-              <span className="inline-flex items-center gap-2">
-                <TrendingUp className="h-4 w-4 text-teal-300" />
-                KDV İade, Risk &amp; Simülatör
-              </span>
-            </button>
+            {[
+              { id: "vouchers" as const, label: "Onay Kuyruğu", Icon: FileCheck2 },
+              { id: "bank" as const, label: "Banka ve Mizan", Icon: Landmark },
+              { id: "tax" as const, label: "Vergi Hesapları", Icon: Calculator },
+              { id: "vault" as const, label: "Şifreli Kasa ve Tebligat", Icon: KeyRound },
+              { id: "phase3" as const, label: "KDV İade ve Risk", Icon: TrendingUp },
+            ].map(({ id, label, Icon }) => {
+              const isActive = activeView === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setActiveView(id)}
+                  className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                    isActive
+                      ? "bg-white text-[#09090B] font-semibold"
+                      : "text-[#A1A1AA] hover:bg-white/[0.05] hover:text-white"
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <Icon
+                      className={`h-4 w-4 ${
+                        isActive ? "text-[#09090B]" : "text-[#71717A]"
+                      }`}
+                    />
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
 
             {session.role !== "ClientReadOnly" && (
               <button
@@ -442,36 +374,60 @@ export default function DashboardView({
                 onClick={() => setActiveView("audit")}
                 className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
                   activeView === "audit"
-                    ? "bg-white/12 text-white"
-                    : "text-slate-300 hover:bg-white/5 hover:text-white"
+                    ? "bg-white text-[#09090B] font-semibold"
+                    : "text-[#A1A1AA] hover:bg-white/[0.05] hover:text-white"
                 }`}
               >
-                <span className="inline-flex items-center gap-2">
-                  <ClipboardList className="h-4 w-4 text-teal-300" />
-                  Denetim İzi (Audit Log)
+                <span className="inline-flex items-center gap-2.5">
+                  <ClipboardList
+                    className={`h-4 w-4 ${
+                      activeView === "audit" ? "text-[#09090B]" : "text-[#71717A]"
+                    }`}
+                  />
+                  Denetim İzi
                 </span>
-                <span className="font-mono text-[11px] bg-white/10 px-1.5 py-0.5 rounded">
+                <span
+                  className={`font-mono text-[11px] px-1.5 py-0.5 rounded-full ${
+                    activeView === "audit"
+                      ? "bg-[#09090B]/10 text-[#09090B]"
+                      : "bg-white/[0.08] text-[#A1A1AA]"
+                  }`}
+                >
                   {auditLogs.length}
                 </span>
               </button>
             )}
           </div>
+
+          {session.role !== "ClientReadOnly" && (
+            <div className="mt-5 pt-4 border-t border-white/[0.08]">
+              <button
+                type="button"
+                disabled={demoBusy}
+                onClick={handleOneClickDemo}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-full border border-white/[0.10] bg-[#09090B] hover:bg-white/[0.06] disabled:opacity-60 px-3.5 py-2 text-[11px] font-medium text-[#A1A1AA] hover:text-white transition-colors"
+              >
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                <span>{demoBusy ? "Hazırlanıyor..." : "Örnek Veri Yükle"}</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Kota Durumu Card */}
         {billing && (
-          <div className="p-4 border-t border-white/10 bg-[#091324]/70">
-            <div className="flex items-center justify-between mb-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-300">
-                <Gauge className="h-3.5 w-3.5 text-[#14B8A6]" />
+          <div className="p-4 border-t border-white/[0.08] bg-[#0D0D11]">
+            <div className="flex items-center justify-between mb-2.5">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-widest text-[#71717A]">
+                <Gauge className="h-3.5 w-3.5 text-[#A1A1AA]" />
                 Kota Durumu
               </span>
-              <span className="rounded-md bg-teal-500/20 border border-teal-400/30 px-2 py-0.5 text-[11px] font-semibold text-teal-200">
+              <span className="rounded-full border border-white/[0.12] bg-[#121216] px-2.5 py-0.5 text-[11px] font-medium text-white">
                 {billing.plan_limits.tier}
               </span>
             </div>
 
-            <div className="space-y-2 text-[11px] text-slate-300">
+            <div className="space-y-2 text-[11px] text-[#A1A1AA]">
               <div className="flex items-center justify-between">
                 <span>Mükellef</span>
                 <span className="font-mono tabular-nums text-white">
@@ -487,22 +443,22 @@ export default function DashboardView({
               </div>
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <span>Aylık OCR</span>
+                  <span>Aylık Belge Okuma</span>
                   <span className="font-mono tabular-nums text-white">
                     {billing.usage.monthly_ocr_used} /{" "}
                     {billing.plan_limits.monthly_ocr_limit}
                   </span>
                 </div>
-                <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                <div className="h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-[#14B8A6] transition-all"
+                    className="h-full rounded-full bg-white transition-all"
                     style={{ width: `${ocrPercent}%` }}
                   />
                 </div>
               </div>
-              <div className="flex items-center justify-between pt-1 border-t border-white/10">
-                <span>Katman 1 (XML/ZIP)</span>
-                <span className="font-mono tabular-nums text-teal-300">
+              <div className="flex items-center justify-between pt-1.5 border-t border-white/[0.08]">
+                <span>e-Fatura ZIP</span>
+                <span className="font-mono tabular-nums text-[#10B981]">
                   {billing.usage.monthly_deterministic_docs} (Sınırsız)
                 </span>
               </div>
@@ -512,33 +468,31 @@ export default function DashboardView({
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Executive Bar */}
-        <header className="bg-white border-b border-slate-200 px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div className="flex-1 flex flex-col min-w-0 bg-[#09090B]">
+        {/* Top Umbrel Bar */}
+        <header className="sticky top-0 z-20 bg-[#09090B]/90 backdrop-blur-md border-b border-white/[0.08] px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <ShieldCheck className="h-5 w-5 text-[#0D9488]" />
-            <span className="text-sm font-semibold text-[#0F1E36]">
+            <span className="h-2 w-2 rounded-full bg-[#10B981]" />
+            <span className="text-sm font-semibold text-white tracking-tight">
               {activeView === "audit"
                 ? "Ofis Denetim İzi"
                 : activeView === "bank"
-                  ? "Banka Ekstresi & Canlı Kümülatif Mizan"
+                  ? "Banka Ekstresi ve Mizan"
                   : activeView === "tax"
-                    ? "Vergi Hesapları (FGK %10 & Yurt İçi Asgari KV %10)"
+                    ? "Vergi Hesapları"
                     : activeView === "vault"
-                      ? "Şifreli Portal Kasası (AES-256) & E-Tebligat Takip"
+                      ? "Şifreli Kasa ve E-Tebligat"
                       : activeView === "phase3"
-                        ? "KDV İade (.xlsx), 100/131 Adat Risk, SGK Teşvik & Vergi Simülatörü"
-                        : "SMMM Ön Muhasebe & Onay Masası"}
+                        ? "KDV İade, Risk ve Vergi Simülatörü"
+                        : "SMMM Onay Masası"}
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="hidden sm:flex items-center gap-2 text-xs text-slate-600 bg-slate-100 px-3 py-1.5 rounded-xl">
-              <span className="font-medium text-[#0F1E36]">
-                {session.email}
-              </span>
-              <span className="text-slate-400">•</span>
-              <span className="text-[#0F766E] font-semibold">
+          <div className="flex items-center gap-2.5">
+            <div className="hidden sm:flex items-center gap-2 text-xs text-[#A1A1AA] bg-[#121216] border border-white/[0.08] px-3.5 py-1.5 rounded-full">
+              <span className="font-medium text-white">{session.email}</span>
+              <span className="text-white/20">•</span>
+              <span className="text-[#10B981] font-medium">
                 {roleLabelTr(session.role)}
               </span>
             </div>
@@ -546,7 +500,7 @@ export default function DashboardView({
             <button
               type="button"
               onClick={refreshAll}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-[#121216] hover:bg-white/[0.08] px-3.5 py-1.5 text-xs font-medium text-white transition-colors"
               title="Verileri Yenile"
             >
               <RefreshCw className="h-3.5 w-3.5" />
@@ -556,7 +510,7 @@ export default function DashboardView({
             <button
               type="button"
               onClick={onLogout}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white hover:bg-red-50 hover:text-red-700 hover:border-red-200 px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-[#121216] hover:bg-rose-500/15 hover:text-rose-300 hover:border-rose-500/30 px-3.5 py-1.5 text-xs font-medium text-[#A1A1AA] transition-colors"
             >
               <LogOut className="h-3.5 w-3.5" />
               Çıkış
@@ -567,56 +521,54 @@ export default function DashboardView({
         {/* Main Body */}
         <main className="flex-1 p-6 max-w-6xl w-full mx-auto">
           {error && (
-            <div className="mb-5 flex items-start gap-2.5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-800">
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
+            <div className="mb-5 flex items-start gap-2.5 rounded-xl bg-rose-500/10 border border-rose-500/25 px-4 py-3 text-sm text-rose-300">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
               <span>{error}</span>
             </div>
           )}
 
           {activeView === "audit" ? (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+            <div className="bg-[#121216] rounded-2xl border border-white/[0.08] overflow-hidden">
+              <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
                 <div>
-                  <h2 className="text-base font-semibold text-[#0F1E36]">
-                    Değiştirilemez Ofis Denetim İzi (PII İçermez)
+                  <h2 className="text-base font-semibold text-white">
+                    Ofis Denetim İzi
                   </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Fiş onaylama, taslağa geri alma ve Luca aktarım işlemleri
-                    otomatik kaydedilir.
+                  <p className="text-xs text-[#A1A1AA] mt-0.5">
+                    Fiş onaylama, taslağa geri alma ve dışa aktarım işlemleri otomatik kaydedilir
                   </p>
                 </div>
               </div>
               {auditLogs.length === 0 ? (
-                <div className="p-10 text-center text-sm text-slate-500">
-                  Henüz denetim kaydı oluşmadı. Bir fişi onayladığınızda veya
-                  Luca&apos;ya aktardığınızda burada görünecektir.
+                <div className="p-10 text-center text-sm text-[#A1A1AA]">
+                  Henüz denetim kaydı oluşmadı
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                        <th className="py-2.5 pl-5 pr-3">Zaman (UTC)</th>
+                      <tr className="border-b border-white/[0.08] bg-[#0D0D11] text-[11px] font-medium uppercase tracking-wider text-[#71717A]">
+                        <th className="py-2.5 pl-5 pr-3">Zaman</th>
                         <th className="py-2.5 px-3">İşlem</th>
                         <th className="py-2.5 px-3">Kayıt ID</th>
                         <th className="py-2.5 pl-3 pr-5">Kullanıcı ID</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-white/[0.06]">
                       {[...auditLogs].reverse().map((log) => (
-                        <tr key={log.id} className="hover:bg-slate-50/70">
-                          <td className="py-2.5 pl-5 pr-3 font-mono text-slate-600">
+                        <tr key={log.id} className="hover:bg-white/[0.03]">
+                          <td className="py-2.5 pl-5 pr-3 font-mono text-[#D4D4D8]">
                             {new Date(log.created_at).toLocaleString("tr-TR")}
                           </td>
                           <td className="py-2.5 px-3">
-                            <span className="inline-flex rounded-md bg-teal-50 border border-teal-200 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0F766E]">
+                            <span className="inline-flex rounded-full bg-white/[0.06] border border-white/[0.10] px-2.5 py-0.5 font-mono text-[11px] font-medium text-white">
                               {log.action}
                             </span>
                           </td>
-                          <td className="py-2.5 px-3 font-mono text-slate-600">
+                          <td className="py-2.5 px-3 font-mono text-[#A1A1AA]">
                             {log.entity_id}
                           </td>
-                          <td className="py-2.5 pl-3 pr-5 font-mono text-slate-500">
+                          <td className="py-2.5 pl-3 pr-5 font-mono text-[#71717A]">
                             {log.actor_user_id}
                           </td>
                         </tr>
@@ -674,39 +626,35 @@ export default function DashboardView({
               onDataChanged={refreshAll}
             />
           ) : (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-10 text-center max-w-xl mx-auto mt-8">
-              <div className="h-12 w-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center mx-auto mb-4">
-                <Building2 className="h-6 w-6 text-[#0D9488]" />
+            <div className="bg-[#121216] rounded-2xl border border-white/[0.08] p-10 text-center max-w-xl mx-auto mt-8">
+              <div className="h-12 w-12 rounded-2xl bg-[#18181D] border border-white/[0.08] flex items-center justify-center mx-auto mb-4">
+                <Building2 className="h-6 w-6 text-white" />
               </div>
-              <h2 className="text-lg font-semibold text-[#0F1E36]">
-                İlk Mükellefinizi Açın
+              <h2 className="text-lg font-semibold text-white">
+                İlk mükellefinizi açın
               </h2>
-              <p className="mt-2 text-sm text-slate-500 leading-relaxed">
-                GİB Vergi Levhası metnini yapıştırarak mükellef oluşturun veya
-                tek tıkla hazır demo verilerini (Vergi Levhası + Luca Hesap
-                Planı + Shell Akaryakıt e-Faturası) yükleyin.
+              <p className="mt-2 text-sm text-[#A1A1AA] leading-relaxed">
+                Vergi levhası metnini yapıştırarak yeni mükellef oluşturun veya örnek verilerle paneli hemen deneyin
               </p>
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-                <button
-                  type="button"
-                  disabled={demoBusy}
-                  onClick={handleOneClickDemo}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-60 px-5 py-2.5 text-sm font-semibold text-white transition-colors shadow-sm"
-                >
-                  <Sparkles className="h-4 w-4" />
-                  {demoBusy
-                    ? "Demo Hazırlanıyor..."
-                    : "Örnek Vergi Levhası & Fatura Doldur"}
-                </button>
                 <button
                   type="button"
                   onClick={() =>
                     setModalState({ open: true, tab: "vergi", target: null })
                   }
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-5 py-2.5 text-sm font-semibold text-[#0F1E36] transition-colors"
+                  className="inline-flex items-center gap-2 rounded-full bg-white hover:bg-zinc-200 px-5 py-2.5 text-sm font-semibold text-[#09090B] transition-colors"
                 >
                   <Plus className="h-4 w-4" />
-                  Vergi Levhası ile Aç
+                  Mükellef Ekle
+                </button>
+                <button
+                  type="button"
+                  disabled={demoBusy}
+                  onClick={handleOneClickDemo}
+                  className="inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-[#09090B] hover:bg-white/[0.06] disabled:opacity-60 px-5 py-2.5 text-sm font-medium text-white transition-colors"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  {demoBusy ? "Hazırlanıyor..." : "Örnek Veri Yükle"}
                 </button>
               </div>
             </div>
