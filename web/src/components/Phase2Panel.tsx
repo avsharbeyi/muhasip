@@ -454,8 +454,8 @@ export default function Phase2Panel({
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="px-5 py-4 bg-[#0F1E36] text-white flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="text-xs font-medium text-teal-300 uppercase tracking-wider">
-              Faz 2 — Banka, Vergi &amp; Şifreli Kasa Modülü
+            <div className="text-xs font-medium text-[#A1A1AA] uppercase tracking-wider">
+              Banka, Vergi ve Şifreli Kasa
             </div>
             <h1 className="text-base font-semibold mt-0.5">{company.title}</h1>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-300 font-mono">
@@ -1062,7 +1062,7 @@ export default function Phase2Panel({
               <div>
                 <h2 className="text-sm font-semibold text-[#0F1E36] flex items-center gap-2">
                   <Lock className="h-4 w-4 text-[#0D9488]" />
-                  Şifreli Portal Kasası (AES-256-GCM)
+                  Şifreli Portal Kasası
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   GİB, İVD, SGK ve Mali Mühür parolaları veritabanında şifreli

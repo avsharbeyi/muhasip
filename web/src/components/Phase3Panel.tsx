@@ -494,7 +494,7 @@ export default function Phase3Panel({
           <div>
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center rounded-md bg-teal-50 border border-teal-200 px-2 py-0.5 text-[11px] font-semibold text-[#0F766E]">
-                Faz 3 — SMMM Stratejik Analiz
+                SMMM Stratejik Analiz
               </span>
               <span className="font-mono text-xs text-slate-500">
                 VKN/TCKN: {company.profile.vkn ?? company.profile.tckn ?? "-"}
