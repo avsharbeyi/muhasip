@@ -109,7 +109,10 @@ pub async fn upload_document(
             .tenants
             .get_mut(&auth.tenant_id)
             .ok_or_else(|| ApiError::NotFound("tenant not found".to_string()))?;
-        let limits = tenant.plan_tier.limits();
+        let mut limits = tenant.plan_tier.limits();
+        limits.monthly_ocr_limit = limits
+            .monthly_ocr_limit
+            .saturating_add(tenant.extra_ocr_credits);
         if let QuotaDecision::Exceeded {
             resource,
             used,

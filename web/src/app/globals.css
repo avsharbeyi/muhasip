@@ -11,8 +11,8 @@
 @layer base {
   html,
   body {
-    background-color: #f8fafc;
-    color: #0f1e36;
+    background-color: #09090b;
+    color: #fafafa;
     font-family: var(--font-inter);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -21,4 +21,146 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Smooth continuous horizontal marquee for Umbrel-style animated showcase strip */
+@keyframes merdiban-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-merdiban-marquee {
+  display: flex;
+  width: max-content;
+  animation: merdiban-marquee 34s linear infinite;
+}
+
+.animate-merdiban-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* Unified Umbrel dark-charcoal surface mapping for /panel child views */
+.merdiban-panel-dark .bg-white {
+  background-color: #121216 !important;
+}
+.merdiban-panel-dark .bg-slate-50,
+.merdiban-panel-dark .bg-slate-50\/80,
+.merdiban-panel-dark .bg-slate-50\/70,
+.merdiban-panel-dark .bg-\[\#F8FAFC\] {
+  background-color: #0d0d11 !important;
+}
+.merdiban-panel-dark .bg-slate-100,
+.merdiban-panel-dark .bg-slate-100\/70,
+.merdiban-panel-dark .bg-slate-100\/80,
+.merdiban-panel-dark .bg-slate-200 {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+}
+.merdiban-panel-dark .bg-emerald-50,
+.merdiban-panel-dark .bg-emerald-50\/60,
+.merdiban-panel-dark .bg-emerald-50\/50,
+.merdiban-panel-dark .bg-emerald-50\/40,
+.merdiban-panel-dark .bg-teal-50,
+.merdiban-panel-dark .bg-teal-50\/60,
+.merdiban-panel-dark .bg-teal-50\/50,
+.merdiban-panel-dark .bg-teal-50\/40,
+.merdiban-panel-dark .bg-teal-100,
+.merdiban-panel-dark .bg-teal-100\/80,
+.merdiban-panel-dark .bg-\[\#ECFDF5\],
+.merdiban-panel-dark .bg-\[\#E6F4F1\] {
+  background-color: rgba(16, 185, 129, 0.12) !important;
+}
+.merdiban-panel-dark .bg-amber-50,
+.merdiban-panel-dark .bg-amber-50\/70,
+.merdiban-panel-dark .bg-amber-50\/50,
+.merdiban-panel-dark .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+}
+.merdiban-panel-dark .bg-rose-50,
+.merdiban-panel-dark .bg-rose-50\/60,
+.merdiban-panel-dark .bg-red-50 {
+  background-color: rgba(244, 63, 94, 0.14) !important;
+}
+.merdiban-panel-dark .bg-sky-50,
+.merdiban-panel-dark .bg-blue-50,
+.merdiban-panel-dark .bg-indigo-50 {
+  background-color: rgba(56, 189, 248, 0.12) !important;
+}
+.merdiban-panel-dark .text-emerald-700,
+.merdiban-panel-dark .text-emerald-800,
+.merdiban-panel-dark .text-teal-700,
+.merdiban-panel-dark .text-teal-800,
+.merdiban-panel-dark .text-\[\#0D9488\],
+.merdiban-panel-dark .text-\[\#0F766E\] {
+  color: #34d399 !important;
+}
+.merdiban-panel-dark .text-amber-700,
+.merdiban-panel-dark .text-amber-800,
+.merdiban-panel-dark .text-amber-900 {
+  color: #fbbf24 !important;
+}
+.merdiban-panel-dark .text-rose-700,
+.merdiban-panel-dark .text-red-700,
+.merdiban-panel-dark .text-red-800 {
+  color: #fb7185 !important;
+}
+.merdiban-panel-dark .text-sky-700,
+.merdiban-panel-dark .text-blue-700,
+.merdiban-panel-dark .text-indigo-700,
+.merdiban-panel-dark .text-indigo-900 {
+  color: #7dd3fc !important;
+}
+.merdiban-panel-dark .border-emerald-200,
+.merdiban-panel-dark .border-teal-200,
+.merdiban-panel-dark .border-teal-200\/80,
+.merdiban-panel-dark .border-teal-300 {
+  border-color: rgba(16, 185, 129, 0.28) !important;
+}
+.merdiban-panel-dark .border-amber-200 {
+  border-color: rgba(245, 158, 11, 0.28) !important;
+}
+.merdiban-panel-dark .border-rose-200 {
+  border-color: rgba(244, 63, 94, 0.28) !important;
+}
+.merdiban-panel-dark .border-sky-200,
+.merdiban-panel-dark .border-blue-200,
+.merdiban-panel-dark .border-indigo-200 {
+  border-color: rgba(56, 189, 248, 0.25) !important;
+}
+.merdiban-panel-dark .border-slate-200,
+.merdiban-panel-dark .border-slate-200\/90,
+.merdiban-panel-dark .border-slate-300,
+.merdiban-panel-dark .border-slate-100 {
+  border-color: rgba(255, 255, 255, 0.09) !important;
+}
+.merdiban-panel-dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+.merdiban-panel-dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(255, 255, 255, 0.07) !important;
+}
+.merdiban-panel-dark .text-\[\#0F1E36\],
+.merdiban-panel-dark .text-slate-900,
+.merdiban-panel-dark .text-slate-800 {
+  color: #fafafa !important;
+}
+.merdiban-panel-dark .text-slate-700,
+.merdiban-panel-dark .text-slate-600 {
+  color: #d4d4d8 !important;
+}
+.merdiban-panel-dark .text-slate-500,
+.merdiban-panel-dark .text-slate-400 {
+  color: #a1a1aa !important;
+}
+.merdiban-panel-dark input,
+.merdiban-panel-dark select,
+.merdiban-panel-dark textarea {
+  background-color: #09090b !important;
+  color: #fafafa !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+.merdiban-panel-dark .hover\:bg-slate-50:hover,
+.merdiban-panel-dark .hover\:bg-slate-100:hover {
+  background-color: rgba(255, 255, 255, 0.06) !important;
 }

@@ -212,9 +212,10 @@ pub async fn get_application_status(
 }
 
 fn require_platform_admin(auth: &AuthContext) -> Result<(), ApiError> {
-    if auth.role != Role::OfficeOwner {
+    if !auth.role.is_platform_admin() {
         return Err(ApiError::Forbidden(
-            "bu işlem yalnızca yönetici (OfficeOwner) yetkisiyle yapılabilir".to_string(),
+            "bu işlem yalnızca Merdiban Süper Admin (PlatformAdmin) yetkisiyle yapılabilir"
+                .to_string(),
         ));
     }
     Ok(())
@@ -377,6 +378,8 @@ pub async fn confirm_payment_admin(
                 monthly_ocr_used: 0,
                 monthly_deterministic_docs: 0,
             },
+            extra_ocr_credits: 0,
+            suspended: false,
         },
     );
 
@@ -414,4 +417,142 @@ pub async fn confirm_payment_admin(
         application_id,
     );
     Ok(Json(view))
+}
+
+/// Platform-level SMMM office summary (zero access to taxpayer books, invoices, or vouchers).
+#[derive(Debug, Clone, Serialize)]
+pub struct AdminTenantSummary {
+    pub id: Uuid,
+    pub name: String,
+    pub owner_email: Option<String>,
+    pub plan_tier: PlanTier,
+    pub monthly_price_try: Decimal,
+    pub max_companies: u32,
+    pub active_companies: u32,
+    pub active_users: u32,
+    pub base_ocr_limit: u32,
+    pub extra_ocr_credits: u32,
+    pub effective_ocr_limit: u32,
+    pub monthly_ocr_used: u32,
+    pub suspended: bool,
+}
+
+fn build_tenant_summary(
+    tenant: &TenantRecord,
+    owner_email: Option<String>,
+) -> AdminTenantSummary {
+    let limits = PlanLimits::for_tier(tenant.plan_tier);
+    let effective_ocr_limit = limits
+        .monthly_ocr_limit
+        .saturating_add(tenant.extra_ocr_credits);
+    AdminTenantSummary {
+        id: tenant.id,
+        name: tenant.name.clone(),
+        owner_email,
+        plan_tier: tenant.plan_tier,
+        monthly_price_try: limits.monthly_price_try,
+        max_companies: limits.max_companies,
+        active_companies: tenant.usage.active_companies,
+        active_users: tenant.usage.active_users,
+        base_ocr_limit: limits.monthly_ocr_limit,
+        extra_ocr_credits: tenant.extra_ocr_credits,
+        effective_ocr_limit,
+        monthly_ocr_used: tenant.usage.monthly_ocr_used,
+        suspended: tenant.suspended,
+    }
+}
+
+/// `GET /api/v1/admin/tenants`
+pub async fn list_tenants_admin(
+    auth: AuthContext,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<AdminTenantSummary>>, ApiError> {
+    require_platform_admin(&auth)?;
+    let platform_tenant_id = Uuid::from_u128(0x00000000_0000_4000_8000_000000000099);
+    let store = state.store.read().expect("tenant store lock poisoned");
+
+    let mut list: Vec<AdminTenantSummary> = store
+        .tenants
+        .values()
+        .filter(|t| t.id != platform_tenant_id)
+        .map(|t| {
+            let owner_email = store
+                .users_by_email
+                .values()
+                .find(|u| u.tenant_id == t.id && u.role == Role::OfficeOwner)
+                .map(|u| u.email.clone());
+            build_tenant_summary(t, owner_email)
+        })
+        .collect();
+    list.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(Json(list))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateTenantAdminRequest {
+    pub plan_tier: Option<String>,
+    pub add_ocr_credits: Option<i32>,
+    pub extra_ocr_credits: Option<u32>,
+    pub suspended: Option<bool>,
+}
+
+/// `PATCH /api/v1/admin/tenants/{tenant_id}`
+///
+/// Allows Merdiban PlatformAdmin to change an office's plan, grant/adjust OCR credits,
+/// or suspend/reactivate the office account.
+pub async fn update_tenant_admin(
+    auth: AuthContext,
+    State(state): State<AppState>,
+    Path(tenant_id): Path<Uuid>,
+    Json(req): Json<UpdateTenantAdminRequest>,
+) -> Result<Json<AdminTenantSummary>, ApiError> {
+    require_platform_admin(&auth)?;
+    let mut store = state.store.write().expect("tenant store lock poisoned");
+
+    let new_tier = match req.plan_tier {
+        Some(raw) => Some(
+            PlanTier::from_str(&raw)
+                .map_err(|_| ApiError::BadRequest(format!("geçersiz paket: {raw}")))?,
+        ),
+        None => None,
+    };
+
+    let owner_email = store
+        .users_by_email
+        .values()
+        .find(|u| u.tenant_id == tenant_id && u.role == Role::OfficeOwner)
+        .map(|u| u.email.clone());
+
+    let tenant = store
+        .tenants
+        .get_mut(&tenant_id)
+        .ok_or_else(|| ApiError::NotFound(format!("tenant {tenant_id} not found")))?;
+
+    if let Some(tier) = new_tier {
+        tenant.plan_tier = tier;
+    }
+    if let Some(set_credits) = req.extra_ocr_credits {
+        tenant.extra_ocr_credits = set_credits;
+    }
+    if let Some(delta) = req.add_ocr_credits {
+        if delta >= 0 {
+            tenant.extra_ocr_credits = tenant.extra_ocr_credits.saturating_add(delta as u32);
+        } else {
+            tenant.extra_ocr_credits = tenant
+                .extra_ocr_credits
+                .saturating_sub(delta.unsigned_abs());
+        }
+    }
+    if let Some(suspended) = req.suspended {
+        tenant.suspended = suspended;
+    }
+
+    let summary = build_tenant_summary(tenant, owner_email);
+    store.append_audit_log(
+        auth.tenant_id,
+        auth.user_id,
+        "admin.tenant_updated",
+        tenant_id,
+    );
+    Ok(Json(summary))
 }

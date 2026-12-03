@@ -83,6 +83,20 @@ async fn login(
         ));
     }
 
+    {
+        let store = state.store.read().expect("tenant store lock poisoned");
+        if store
+            .tenants
+            .get(&user.tenant_id)
+            .is_some_and(|t| t.suspended)
+        {
+            return Err(ApiError::Forbidden(
+                "ofis hesabınız askıya alınmıştır; lütfen Merdiban yönetimi ile iletişime geçin"
+                    .to_string(),
+            ));
+        }
+    }
+
     let ctx = AuthContext {
         tenant_id: user.tenant_id,
         user_id: user.id,
@@ -108,8 +122,13 @@ async fn billing_status(
         .get(&auth.tenant_id)
         .ok_or_else(|| ApiError::NotFound("tenant not found".to_string()))?;
 
+    let mut plan_limits = tenant.plan_tier.limits();
+    plan_limits.monthly_ocr_limit = plan_limits
+        .monthly_ocr_limit
+        .saturating_add(tenant.extra_ocr_credits);
+
     Ok(Json(BillingStatusResponse {
-        plan_limits: tenant.plan_tier.limits(),
+        plan_limits,
         usage: tenant.usage.clone(),
     }))
 }
@@ -175,6 +194,14 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/v1/admin/applications/{application_id}/confirm-payment",
             post(applications::confirm_payment_admin),
+        )
+        .route(
+            "/api/v1/admin/tenants",
+            get(applications::list_tenants_admin),
+        )
+        .route(
+            "/api/v1/admin/tenants/{tenant_id}",
+            patch(applications::update_tenant_admin),
         )
         .route("/api/v1/auth/login", post(login))
         .route("/api/v1/billing/status", get(billing_status))

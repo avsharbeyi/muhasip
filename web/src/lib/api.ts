@@ -1,7 +1,12 @@
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") || "";
 
-export type Role = "OfficeOwner" | "Accountant" | "Intern" | "ClientReadOnly";
+export type Role =
+  | "PlatformAdmin"
+  | "OfficeOwner"
+  | "Accountant"
+  | "Intern"
+  | "ClientReadOnly";
 
 export type PlanTier =
   | "Ofis30"
@@ -214,6 +219,51 @@ export async function confirmPaymentAdmin(
   );
   if (!res.ok) throw await parseErrorResponse(res);
   return (await res.json()) as ApplicationView;
+}
+
+export interface AdminTenantSummary {
+  id: string;
+  name: string;
+  owner_email: string | null;
+  plan_tier: PlanTier;
+  monthly_price_try: string;
+  max_companies: number;
+  active_companies: number;
+  active_users: number;
+  base_ocr_limit: number;
+  extra_ocr_credits: number;
+  effective_ocr_limit: number;
+  monthly_ocr_used: number;
+  suspended: boolean;
+}
+
+export async function listTenantsAdmin(
+  token: string
+): Promise<AdminTenantSummary[]> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/tenants`, {
+    headers: authHeaders(token),
+  });
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as AdminTenantSummary[];
+}
+
+export async function updateTenantAdmin(
+  token: string,
+  tenantId: string,
+  payload: {
+    plan_tier?: PlanTier;
+    add_ocr_credits?: number;
+    extra_ocr_credits?: number;
+    suspended?: boolean;
+  }
+): Promise<AdminTenantSummary> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/admin/tenants/${tenantId}`, {
+    method: "PATCH",
+    headers: authHeaders(token, { "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as AdminTenantSummary;
 }
 
 export type BookType = "Bilanco" | "Isletme" | "SerbestMeslek";
@@ -1465,6 +1515,8 @@ export function sumTryKurus(values: string[]): bigint {
 
 export function roleLabelTr(role: Role): string {
   switch (role) {
+    case "PlatformAdmin":
+      return "Merdiban Yönetici";
     case "OfficeOwner":
       return "Ofis Sahibi (SMMM)";
     case "Accountant":

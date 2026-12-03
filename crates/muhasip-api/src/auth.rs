@@ -14,9 +14,10 @@ use uuid::Uuid;
 
 use crate::state::{ApiError, AppState};
 
-/// RBAC roles within an SMMM tenant office.
+/// RBAC roles within Merdiban (PlatformAdmin for super-admin control plane, plus SMMM office roles).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Role {
+    PlatformAdmin,
     OfficeOwner,
     Accountant,
     Intern,
@@ -24,17 +25,22 @@ pub enum Role {
 }
 
 impl Role {
+    /// Returns true only for Merdiban platform super-administrators.
+    pub fn is_platform_admin(self) -> bool {
+        matches!(self, Self::PlatformAdmin)
+    }
+
     /// Returns true if the role is allowed to create/mutate companies or import chart of accounts.
     pub fn can_mutate_companies(self) -> bool {
-        !matches!(self, Self::ClientReadOnly)
+        !matches!(self, Self::ClientReadOnly | Self::PlatformAdmin)
     }
 
     /// Returns true if the role is allowed to upload documents (OfficeOwner, Accountant, Intern).
     pub fn can_upload_documents(self) -> bool {
-        !matches!(self, Self::ClientReadOnly)
+        !matches!(self, Self::ClientReadOnly | Self::PlatformAdmin)
     }
 
-    /// Returns true if the role is allowed to approve/reopen vouchers, manage memory, or export to Luca.
+    /// Returns true if the role is allowed to approve/reopen vouchers, manage memory, or export.
     pub fn can_smmm_approve_or_export(self) -> bool {
         matches!(self, Self::OfficeOwner | Self::Accountant)
     }

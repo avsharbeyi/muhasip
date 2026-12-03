@@ -17,7 +17,6 @@ import {
   ShieldCheck,
   Sparkles,
   TrendingUp,
-  UserCheck,
 } from "lucide-react";
 import {
   ApiClientError,
@@ -43,8 +42,8 @@ import {
   uploadDocument,
 } from "@/lib/api";
 import { AuthSession } from "@/components/LoginView";
-import AdminApplicationsPanel from "@/components/AdminApplicationsPanel";
 import CompanyModal from "@/components/CompanyModal";
+import MerdibanBrand from "@/components/MerdibanBrand";
 import Phase2Panel from "@/components/Phase2Panel";
 import Phase3Panel from "@/components/Phase3Panel";
 import VoucherReviewPanel from "@/components/VoucherReviewPanel";
@@ -55,7 +54,6 @@ type ActiveDashboardView =
   | "tax"
   | "vault"
   | "phase3"
-  | "applications"
   | "audit";
 
 interface DashboardViewProps {
@@ -245,22 +243,12 @@ export default function DashboardView({
     : 0;
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#F8FAFC]">
-      {/* Left Deep Navy Sidebar */}
-      <aside className="lg:w-72 bg-[#0F1E36] text-white flex flex-col shrink-0 border-r border-slate-800">
+    <div className="merdiban-panel-dark min-h-screen flex flex-col lg:flex-row bg-[#09090B] text-[#FAFAFA]">
+      {/* Left Umbrel Charcoal Sidebar */}
+      <aside className="lg:w-72 bg-[#121216] text-white flex flex-col shrink-0 border-r border-white/[0.08]">
         {/* Brand */}
-        <div className="px-5 py-5 border-b border-white/10 flex items-center gap-3">
-          <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-[#C89B3C] to-[#9A7222] flex items-center justify-center shrink-0">
-            <Landmark className="h-5 w-5 text-[#0A1628]" />
-          </div>
-          <div>
-            <div className="text-base font-bold tracking-wide leading-none">
-              MERDİBAN
-            </div>
-            <div className="text-[11px] text-[#E6C77E] mt-1">
-              SMMM Ofis Paneli
-            </div>
-          </div>
+        <div className="px-5 py-5 border-b border-white/[0.08] flex items-center justify-between">
+          <MerdibanBrand subtitle="smmm ofis paneli" />
         </div>
 
         {/* Quick 1-Click Demo CTA */}
@@ -447,23 +435,6 @@ export default function DashboardView({
                 KDV İade, Risk &amp; Simülatör
               </span>
             </button>
-
-            {session.role === "OfficeOwner" && (
-              <button
-                type="button"
-                onClick={() => setActiveView("applications")}
-                className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
-                  activeView === "applications"
-                    ? "bg-white/12 text-white"
-                    : "text-slate-300 hover:bg-white/5 hover:text-white"
-                }`}
-              >
-                <span className="inline-flex items-center gap-2">
-                  <UserCheck className="h-4 w-4 text-[#E6C77E]" />
-                  Başvuru &amp; Ödeme Onayları
-                </span>
-              </button>
-            )}
 
             {session.role !== "ClientReadOnly" && (
               <button
@@ -655,9 +626,6 @@ export default function DashboardView({
                 </div>
               )}
             </div>
-          ) : activeView === "applications" &&
-            session.role === "OfficeOwner" ? (
-            <AdminApplicationsPanel token={session.token} />
           ) : selectedCompany && activeView === "phase3" ? (
             <Phase3Panel
               key={selectedCompany.id}

@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Merdiban — Yeni Nesil SMMM Ofis ve Muhasebe Otomasyonu | merdiban.com.tr",
+  title: "merdiban — SMMM Ofis Otomasyonu | merdiban.com.tr",
   description:
-    "500 yıllık Merdiban muhasebe geleneği, deterministik e-Fatura/Banka/KDV-1 motoru ve KVKK uyumlu yerel yapay zekâ OCR teknolojisiyle SMMM ofisleri için tasarlandı.",
+    "Günlerce süren mesai dakikalara iniyor. SMMM ofisleri için yeni nesil muhasebe otomasyonu.",
 };
 
 export default function RootLayout({
@@ -14,7 +14,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="tr">
-      <body className="min-h-screen bg-[#F8FAFC] text-[#0F1E36] antialiased">
+      <body className="min-h-screen bg-[#09090B] text-[#FAFAFA] antialiased">
         {children}
       </body>
     </html>

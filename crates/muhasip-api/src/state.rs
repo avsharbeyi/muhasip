@@ -142,6 +142,10 @@ pub struct TenantRecord {
     pub name: String,
     pub plan_tier: PlanTier,
     pub usage: TenantUsage,
+    #[serde(default)]
+    pub extra_ocr_credits: u32,
+    #[serde(default)]
+    pub suspended: bool,
 }
 
 /// Tenant user record.
@@ -563,8 +567,41 @@ impl AppState {
             "muhasip2026",
             Role::OfficeOwner,
         );
+        state.ensure_platform_admin_seeded();
 
         state
+    }
+
+    /// Ensures the Merdiban PlatformAdmin super-admin account exists (isolated from SMMM offices).
+    pub fn ensure_platform_admin_seeded(&self) {
+        let admin_email = std::env::var("MERDIBAN_ADMIN_EMAIL")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| "admin@merdiban.com.tr".to_string())
+            .trim()
+            .to_ascii_lowercase();
+        let admin_password = std::env::var("MERDIBAN_ADMIN_PASSWORD")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| "merdibanAdmin2026!".to_string());
+
+        let platform_tenant_id = Uuid::from_u128(0x00000000_0000_4000_8000_000000000099);
+        let mut store = self.store.write().expect("tenant store lock poisoned");
+        store.tenants.entry(platform_tenant_id).or_insert(TenantRecord {
+            id: platform_tenant_id,
+            name: "Merdiban Platform Yönetimi".to_string(),
+            plan_tier: PlanTier::Kurumsal,
+            usage: TenantUsage::default(),
+            extra_ocr_credits: 0,
+            suspended: false,
+        });
+        store.users_by_email.entry(admin_email.clone()).or_insert(UserRecord {
+            id: Uuid::from_u128(0x00000000_0000_4000_8000_000000000098),
+            tenant_id: platform_tenant_id,
+            email: admin_email,
+            password_hash: hash_password(&admin_password),
+            role: Role::PlatformAdmin,
+        });
     }
 
     /// Loads `TenantStore` from `path` if it exists; otherwise seeds the demo SMMM office
@@ -576,7 +613,9 @@ impl AppState {
         let path_buf = path.as_ref().to_path_buf();
         if path_buf.is_file() {
             let store = TenantStore::load_from_file(&path_buf)?;
-            Ok(Self::from_store_and_storage(store, storage, Some(path_buf)))
+            let state = Self::from_store_and_storage(store, storage, Some(path_buf));
+            state.ensure_platform_admin_seeded();
+            Ok(state)
         } else {
             let state = Self::with_demo_seed_and_storage(storage).with_state_file(path_buf);
             state.persist_snapshot()?;
@@ -648,6 +687,8 @@ impl AppState {
             name: name.into(),
             plan_tier,
             usage: TenantUsage::default(),
+            extra_ocr_credits: 0,
+            suspended: false,
         };
         let mut store = self.store.write().expect("tenant store lock poisoned");
         store.tenants.insert(id, record);
