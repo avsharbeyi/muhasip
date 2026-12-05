@@ -219,8 +219,10 @@ async fn unrecognized_ocr_item_falls_back_to_770_draft_voucher_and_defaults_miss
         currency: None,
         payment_method: Some("open_account".to_string()),
         total_payable: None,
+        top_kdv: None,
         lines: vec![ExtractedLineJson {
             description: "Bilinmeyen Özel Sarf Malzeme XYZ".to_string(),
+            gross_amount: None,
             net_amount: Decimal::new(50000, 2),
             vat_rate: Decimal::new(20, 2),
             vat_amount: Decimal::new(10000, 2),

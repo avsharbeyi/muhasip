@@ -20,14 +20,20 @@ const DEFAULT_POLL_INTERVAL_MS: u64 = 1500;
 const MAX_TEXT_CHARS: usize = 16_000;
 
 const TURKISH_ACCOUNTING_SYSTEM_PROMPT: &str = "\
-Sen Türkiye VUK ve Tek Düzen Hesap Planı (TDHP) konusunda uzman bir muhasebe belge çıkarım motorusun. \
-Verilen fiş veya faturadan yalnızca geçerli JSON döndür. Markdown açıklama ekleme. \
-Tutarları ondalık sayı (ör. 1000.00), KDV oranını ondalık (ör. 0.20, 0.10, 0.01), tarihi YYYY-MM-DD formatında ver. \
-Akaryakıt, otopark, bakım, binek araç gideri ise is_passenger_car_related: true yap. \
+Sen Türkiye VUK ve Tek Düzen Hesap Planı (TDHP) konusunda uzman bir yazarkasa (ÖKC) fişi ve fatura okuyucusun. \
+Yalnızca geçerli JSON döndür, markdown açıklama ekleme. \
+KURALLAR: \
+1) Fişteki TOPLAM (veya NAKİT/KREDİ KARTI) satırındaki KDV DAHİL büyük tutarı total_payable olarak yaz; TOPKDV satırını ASLA total_payable yapma! \
+2) Fişteki TOPKDV satırındaki tutarı top_kdv olarak yaz. \
+3) FİŞ NO satırındaki numarayı doc_no yap (en alttaki MF veya 2C... yazarkasa cihaz sicil numarasını alma). \
+4) VD: veya VKN: yanındaki 10 veya 11 haneli numarayı counterparty_vkn yap (sokak/kapı numarasını alma). \
+5) Türkçe tutarlardaki nokta binlik ayırıcı, virgül ondalıktır (*7.415,00 -> 7415.00, *1.235,83 -> 1235.83). \
+6) Her kalem için fişte yazan KDV DAHİL tutarı gross_amount, KDV oranını ondalık vat_rate (örn. %20 -> 0.20, %10 -> 0.10, %1 -> 0.01) olarak yaz. \
+7) Akaryakıt, otopark, yedek parça, bakım, binek araç gideri ise is_passenger_car_related: true yap. \
 Şema: {\"doc_no\": string|null, \"document_date\": \"YYYY-MM-DD\"|null, \"counterparty_vkn\": string|null, \
 \"counterparty_name\": string|null, \"currency\": \"TRY\", \"payment_method\": \"cash\"|\"open_account\"|\"company_card\"|\"bank\", \
-\"total_payable\": number|null, \"lines\": [{\"description\": string, \"net_amount\": number, \"vat_rate\": number, \
-\"vat_amount\": number, \"is_passenger_car_related\": boolean}]}";
+\"total_payable\": number|null, \"top_kdv\": number|null, \"lines\": [{\"description\": string, \"gross_amount\": number, \"vat_rate\": number, \
+\"is_passenger_car_related\": boolean}]}";
 
 /// Configuration for the built-in native Rust Ollama Vision/Text OCR worker.
 #[derive(Debug, Clone)]
@@ -80,8 +86,13 @@ impl OllamaOcrConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExtractedLineJson {
     pub description: String,
+    #[serde(default)]
+    pub gross_amount: Option<Decimal>,
+    #[serde(default)]
     pub net_amount: Decimal,
+    #[serde(default)]
     pub vat_rate: Decimal,
+    #[serde(default)]
     pub vat_amount: Decimal,
     #[serde(default)]
     pub is_passenger_car_related: Option<bool>,
@@ -104,6 +115,8 @@ pub struct ExtractedReceiptJson {
     pub payment_method: Option<String>,
     #[serde(default)]
     pub total_payable: Option<Decimal>,
+    #[serde(default)]
+    pub top_kdv: Option<Decimal>,
     #[serde(default)]
     pub lines: Vec<ExtractedLineJson>,
 }
@@ -154,6 +167,9 @@ pub fn extracted_to_normalized_document(
 
     let payment_method = parse_payment_method(extracted.payment_method.as_deref());
 
+    let single_line = extracted.lines.len() == 1;
+    let top_kdv = extracted.top_kdv.filter(|&v| v > Decimal::ZERO);
+
     let mut computed_total = Decimal::ZERO;
     let lines: Vec<NormalizedLine> = extracted
         .lines
@@ -165,19 +181,46 @@ pub fn extracted_to_normalized_document(
             } else {
                 line.vat_rate
             };
-            computed_total += line.net_amount + line.vat_amount;
+
+            let (net_amount, vat_amount) = if let Some(gross) =
+                line.gross_amount.filter(|&g| g > Decimal::ZERO)
+            {
+                if single_line {
+                    if let Some(kdv) = top_kdv.filter(|&k| k < gross) {
+                        (gross - kdv, kdv)
+                    } else if normalized_vat_rate > Decimal::ZERO {
+                        let net = (gross / (Decimal::ONE + normalized_vat_rate)).round_dp(2);
+                        (net, gross - net)
+                    } else {
+                        (gross, Decimal::ZERO)
+                    }
+                } else if normalized_vat_rate > Decimal::ZERO {
+                    let net = (gross / (Decimal::ONE + normalized_vat_rate)).round_dp(2);
+                    (net, gross - net)
+                } else {
+                    (gross, Decimal::ZERO)
+                }
+            } else {
+                (line.net_amount, line.vat_amount)
+            };
+
+            let desc_trimmed = line.description.trim().to_string();
+            let is_car = line.is_passenger_car_related.unwrap_or(false)
+                || is_turkish_passenger_car_keyword(&desc_trimmed);
+
+            computed_total += net_amount + vat_amount;
             NormalizedLine {
                 line_no: (idx + 1) as u32,
-                description: line.description.trim().to_string(),
+                description: desc_trimmed,
                 quantity: Decimal::ONE,
-                unit_price: line.net_amount,
-                line_extension_amount: line.net_amount,
+                unit_price: net_amount,
+                line_extension_amount: net_amount,
                 vat_rate: normalized_vat_rate,
-                vat_amount: line.vat_amount,
+                vat_amount,
                 tevkifat_ratio: None,
                 tevkifat_amount: Decimal::ZERO,
                 otv_amount: Decimal::ZERO,
-                is_passenger_car_related: line.is_passenger_car_related.unwrap_or(false),
+                is_passenger_car_related: is_car,
             }
         })
         .collect();
@@ -186,6 +229,12 @@ pub fn extracted_to_normalized_document(
         .total_payable
         .filter(|&v| v > Decimal::ZERO)
         .unwrap_or(computed_total);
+
+    let valid_vkn = extracted
+        .counterparty_vkn
+        .as_deref()
+        .map(|s| s.chars().filter(|c| c.is_ascii_digit()).collect::<String>())
+        .filter(|digits| digits.len() == 10 || digits.len() == 11);
 
     NormalizedDocument {
         id: doc_id,
@@ -203,12 +252,7 @@ pub fn extracted_to_normalized_document(
         payment_method,
         currency,
         fx_rate: None,
-        counterparty_vkn: extracted
-            .counterparty_vkn
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToString::to_string),
+        counterparty_vkn: valid_vkn,
         counterparty_name: extracted
             .counterparty_name
             .as_deref()
@@ -218,6 +262,27 @@ pub fn extracted_to_normalized_document(
         lines,
         total_payable,
     }
+}
+
+fn is_turkish_passenger_car_keyword(desc: &str) -> bool {
+    let upper = desc.to_uppercase();
+    [
+        "YEDEK PAR",
+        "YED.PAR",
+        "YED. PAR",
+        "AKARYAKIT",
+        "MOTORIN",
+        "MOTORİN",
+        "BENZIN",
+        "BENZİN",
+        "OTOPARK",
+        "LASTIK",
+        "LASTİK",
+        "OTO BAKIM",
+        "OTO YIKAMA",
+    ]
+    .iter()
+    .any(|kw| upper.contains(kw))
 }
 
 fn parse_turkish_or_iso_date(raw: &str) -> Option<NaiveDate> {
