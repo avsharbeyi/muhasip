@@ -559,30 +559,65 @@ async fn prepare_receipt_crops(
 }
 
 fn deduplicate_receipts(receipts: Vec<ExtractedReceiptJson>) -> Vec<ExtractedReceiptJson> {
-    let mut seen = std::collections::HashSet::<String>::new();
-    let mut unique = Vec::new();
+    let mut by_key: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut unique: Vec<ExtractedReceiptJson> = Vec::new();
+
     for r in receipts {
         let doc = r
             .doc_no
             .as_deref()
             .unwrap_or("")
             .trim()
+            .trim_start_matches('0')
             .to_ascii_lowercase();
+        let date = r
+            .document_date
+            .as_deref()
+            .and_then(parse_turkish_or_iso_date)
+            .map(|d| d.to_string())
+            .unwrap_or_default();
         let total = r
             .total_payable
             .map(|d| d.round_dp(2).to_string())
             .unwrap_or_default();
-        let vendor = r
-            .counterparty_name
-            .as_deref()
-            .unwrap_or("")
-            .chars()
-            .filter(|c| c.is_alphanumeric())
-            .take(12)
-            .collect::<String>()
-            .to_ascii_lowercase();
-        let key = format!("{doc}|{total}|{vendor}");
-        if seen.insert(key) {
+
+        // Same doc_no + total (+ date) across overlapping crops is ALWAYS the same receipt,
+        // even if a partial crop missed the top vendor header (e.g. "KAN ŞEKER" vs "ECE ECZANESİ").
+        let key = if !doc.is_empty() && !total.is_empty() {
+            format!("doc:{doc}|{date}|{total}")
+        } else {
+            let vendor = r
+                .counterparty_name
+                .as_deref()
+                .unwrap_or("")
+                .chars()
+                .filter(|c| c.is_alphanumeric())
+                .take(12)
+                .collect::<String>()
+                .to_ascii_lowercase();
+            format!("vnd:{date}|{total}|{vendor}")
+        };
+
+        if let Some(&existing_idx) = by_key.get(&key) {
+            // Prefer the version with a valid 10/11-digit VKN or longer vendor header name.
+            let existing = &unique[existing_idx];
+            let new_has_vkn = r
+                .counterparty_vkn
+                .as_deref()
+                .map(|s| s.chars().filter(|c| c.is_ascii_digit()).count())
+                .is_some_and(|n| n == 10 || n == 11);
+            let old_has_vkn = existing
+                .counterparty_vkn
+                .as_deref()
+                .map(|s| s.chars().filter(|c| c.is_ascii_digit()).count())
+                .is_some_and(|n| n == 10 || n == 11);
+            let new_name_len = r.counterparty_name.as_deref().unwrap_or("").len();
+            let old_name_len = existing.counterparty_name.as_deref().unwrap_or("").len();
+            if (new_has_vkn && !old_has_vkn) || (new_has_vkn == old_has_vkn && new_name_len > old_name_len) {
+                unique[existing_idx] = r;
+            }
+        } else {
+            by_key.insert(key, unique.len());
             unique.push(r);
         }
     }
