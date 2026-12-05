@@ -956,6 +956,10 @@ impl AppState {
             let tax_params = self
                 .tax_params
                 .resolve_for_date(normalized.document_date)
+                .or_else(|_| {
+                    self.tax_params
+                        .resolve_for_date(chrono::Utc::now().date_naive())
+                })
                 .map_err(|e| ApiError::BadRequest(format!("tax parameter lookup failed: {e}")))?;
 
             let classified_lines = match self.rule_engine.classify(
