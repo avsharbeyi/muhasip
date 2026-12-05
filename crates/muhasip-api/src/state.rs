@@ -893,19 +893,35 @@ impl AppState {
         confidence: Decimal,
         result: Value,
     ) -> Result<CompletedJobSummary, ApiError> {
-        let extracted_opt = match &result {
-            Value::String(raw) => crate::ollama_ocr::parse_ollama_json_payload(raw).ok(),
-            other => serde_json::from_value::<crate::ollama_ocr::ExtractedReceiptJson>(other.clone())
-                .ok(),
+        let extracted_receipts: Vec<crate::ollama_ocr::ExtractedReceiptJson> = match &result {
+            Value::String(raw) => crate::ollama_ocr::parse_ollama_receipts_payload(raw)
+                .unwrap_or_default(),
+            other => {
+                if let Ok(env) = serde_json::from_value::<
+                    crate::ollama_ocr::ExtractedReceiptsEnvelope,
+                >(other.clone())
+                {
+                    env.receipts
+                } else if let Ok(single) = serde_json::from_value::<
+                    crate::ollama_ocr::ExtractedReceiptJson,
+                >(other.clone())
+                {
+                    vec![single]
+                } else {
+                    Vec::new()
+                }
+            }
         }
-        .filter(|r| !r.lines.is_empty());
+        .into_iter()
+        .filter(|r| !r.lines.is_empty())
+        .collect();
 
         let summary = self.complete_job(job_id, lease_token, confidence, result)?;
 
-        let Some(extracted) = extracted_opt else {
+        if extracted_receipts.is_empty() {
             self.persist_snapshot()?;
             return Ok(summary);
-        };
+        }
 
         let (tenant_id, company_id, company_profile, memory_snapshot) = {
             let store = self.store.read().expect("tenant store lock poisoned");
@@ -928,28 +944,40 @@ impl AppState {
             (job.tenant_id, job.company_id, company.profile.clone(), memory)
         };
 
-        let normalized =
-            crate::ollama_ocr::extracted_to_normalized_document(summary.document_id, &extracted);
-        let tax_params = self
-            .tax_params
-            .resolve_for_date(normalized.document_date)
-            .map_err(|e| ApiError::BadRequest(format!("tax parameter lookup failed: {e}")))?;
+        let key = (tenant_id, company_id);
+        for (idx, extracted) in extracted_receipts.iter().enumerate() {
+            let doc_id = if idx == 0 {
+                summary.document_id
+            } else {
+                Uuid::new_v4()
+            };
+            let normalized =
+                crate::ollama_ocr::extracted_to_normalized_document(doc_id, extracted);
+            let tax_params = self
+                .tax_params
+                .resolve_for_date(normalized.document_date)
+                .map_err(|e| ApiError::BadRequest(format!("tax parameter lookup failed: {e}")))?;
 
-        let classified_lines = match self.rule_engine.classify(
-            &normalized,
-            &company_profile,
-            tax_params,
-            &memory_snapshot,
-        ) {
-            RuleOutcome::Resolved(lines) => lines,
-            RuleOutcome::NeedsAiClassification(_) => normalized
-                .lines
-                .iter()
-                .map(|line| {
-                    let is_passenger_kkeg = line.is_passenger_car_related
-                        && !company_profile.is_passenger_car_cap_exempt;
-                    let (expense_policy, deductible_ratio, kkeg_ratio, emit_memo_950_951, kkeg_account) =
-                        if is_passenger_kkeg {
+            let classified_lines = match self.rule_engine.classify(
+                &normalized,
+                &company_profile,
+                tax_params,
+                &memory_snapshot,
+            ) {
+                RuleOutcome::Resolved(lines) => lines,
+                RuleOutcome::NeedsAiClassification(_) => normalized
+                    .lines
+                    .iter()
+                    .map(|line| {
+                        let is_passenger_kkeg = line.is_passenger_car_related
+                            && !company_profile.is_passenger_car_cap_exempt;
+                        let (
+                            expense_policy,
+                            deductible_ratio,
+                            kkeg_ratio,
+                            emit_memo_950_951,
+                            kkeg_account,
+                        ) = if is_passenger_kkeg {
                             let kkeg_code = match company_profile.kkeg_policy {
                                 KkegExpensePolicy::SubAccount770 => "770.99",
                                 KkegExpensePolicy::SubAccount689 => "689.01",
@@ -971,69 +999,75 @@ impl AppState {
                             )
                         };
 
-                    ClassifiedLine {
-                        line_no: line.line_no,
-                        description: line.description.clone(),
-                        target_account: "770".to_string(),
-                        kkeg_account,
-                        expense_policy,
-                        line_extension_amount: line.line_extension_amount,
-                        vat_rate: line.vat_rate,
-                        vat_amount: line.vat_amount,
-                        tevkifat_ratio: line.tevkifat_ratio,
-                        tevkifat_amount: line.tevkifat_amount,
-                        vat2_pending_payment: false,
-                        emit_memo_950_951,
-                        deductible_ratio,
-                        kkeg_ratio,
-                        confidence,
+                        ClassifiedLine {
+                            line_no: line.line_no,
+                            description: line.description.clone(),
+                            target_account: "770".to_string(),
+                            kkeg_account,
+                            expense_policy,
+                            line_extension_amount: line.line_extension_amount,
+                            vat_rate: line.vat_rate,
+                            vat_amount: line.vat_amount,
+                            tevkifat_ratio: line.tevkifat_ratio,
+                            tevkifat_amount: line.tevkifat_amount,
+                            vat2_pending_payment: false,
+                            emit_memo_950_951,
+                            deductible_ratio,
+                            kkeg_ratio,
+                            confidence,
+                        }
+                    })
+                    .collect(),
+            };
+
+            if company_profile.book_type == BookType::Bilanco {
+                let voucher = build_tdhp_voucher(
+                    &normalized,
+                    &classified_lines,
+                    &company_profile,
+                    normalized.document_date,
+                    &CounterpartyAccounts::default(),
+                )
+                .map_err(|e| {
+                    ApiError::BadRequest(format!("auto-voucher generation failed: {e}"))
+                })?;
+
+                let mut store = self.store.write().expect("tenant store lock poisoned");
+                if idx == 0 {
+                    if let Some(docs) = store.documents.get_mut(&key) {
+                        if let Some(doc) = docs.iter_mut().find(|d| d.id == summary.document_id) {
+                            doc.normalized = Some(normalized);
+                        }
                     }
-                })
-                .collect(),
-        };
-
-        let key = (tenant_id, company_id);
-        if company_profile.book_type == BookType::Bilanco {
-            let voucher = build_tdhp_voucher(
-                &normalized,
-                &classified_lines,
-                &company_profile,
-                normalized.document_date,
-                &CounterpartyAccounts::default(),
-            )
-            .map_err(|e| ApiError::BadRequest(format!("auto-voucher generation failed: {e}")))?;
-
-            let mut store = self.store.write().expect("tenant store lock poisoned");
-            if let Some(docs) = store.documents.get_mut(&key) {
-                if let Some(doc) = docs.iter_mut().find(|d| d.id == summary.document_id) {
-                    doc.normalized = Some(normalized);
                 }
-            }
-            store.vouchers.entry(key).or_default().push(voucher);
-        } else {
-            let outcome = build_single_entry_records(
-                &normalized,
-                &classified_lines,
-                &company_profile,
-                normalized.document_date,
-                Some(normalized.document_date),
-            )
-            .map_err(|e| {
-                ApiError::BadRequest(format!("auto single-entry booking failed: {e}"))
-            })?;
+                store.vouchers.entry(key).or_default().push(voucher);
+            } else {
+                let outcome = build_single_entry_records(
+                    &normalized,
+                    &classified_lines,
+                    &company_profile,
+                    normalized.document_date,
+                    Some(normalized.document_date),
+                )
+                .map_err(|e| {
+                    ApiError::BadRequest(format!("auto single-entry booking failed: {e}"))
+                })?;
 
-            let mut store = self.store.write().expect("tenant store lock poisoned");
-            if let Some(docs) = store.documents.get_mut(&key) {
-                if let Some(doc) = docs.iter_mut().find(|d| d.id == summary.document_id) {
-                    doc.normalized = Some(normalized);
+                let mut store = self.store.write().expect("tenant store lock poisoned");
+                if idx == 0 {
+                    if let Some(docs) = store.documents.get_mut(&key) {
+                        if let Some(doc) = docs.iter_mut().find(|d| d.id == summary.document_id) {
+                            doc.normalized = Some(normalized);
+                        }
+                    }
                 }
-            }
-            if let SingleEntryOutcome::Booked(records) = outcome {
-                store
-                    .single_entry_records
-                    .entry(company_id)
-                    .or_default()
-                    .extend(records);
+                if let SingleEntryOutcome::Booked(records) = outcome {
+                    store
+                        .single_entry_records
+                        .entry(company_id)
+                        .or_default()
+                        .extend(records);
+                }
             }
         }
 

@@ -20,20 +20,21 @@ const DEFAULT_POLL_INTERVAL_MS: u64 = 1500;
 const MAX_TEXT_CHARS: usize = 16_000;
 
 const TURKISH_ACCOUNTING_SYSTEM_PROMPT: &str = "\
-Sen Türkiye VUK ve Tek Düzen Hesap Planı (TDHP) konusunda uzman bir yazarkasa (ÖKC) fişi ve fatura okuyucusun. \
+Sen Türkiye VUK ve Tek Düzen Hesap Planı (TDHP) konusunda uzman bir yazarkasa (ÖKC) fişi ve fatura ayrıştırıcısısın. \
 Yalnızca geçerli JSON döndür, markdown açıklama ekleme. \
 KURALLAR: \
-1) Fişteki TOPLAM (veya NAKİT/KREDİ KARTI) satırındaki KDV DAHİL büyük tutarı total_payable olarak yaz; TOPKDV satırını ASLA total_payable yapma! \
-2) Fişteki TOPKDV satırındaki tutarı top_kdv olarak yaz. \
-3) FİŞ NO satırındaki numarayı doc_no yap (en alttaki MF veya 2C... yazarkasa cihaz sicil numarasını alma). \
-4) VD: veya VKN: yanındaki 10 veya 11 haneli numarayı counterparty_vkn yap (sokak/kapı numarasını alma). \
-5) Türkçe tutarlardaki nokta binlik ayırıcı, virgül ondalıktır (*7.415,00 -> 7415.00, *1.235,83 -> 1235.83). \
-6) Her kalem için fişte yazan KDV DAHİL tutarı gross_amount, KDV oranını ondalık vat_rate (örn. %20 -> 0.20, %10 -> 0.10, %1 -> 0.01) olarak yaz. \
-7) Akaryakıt, otopark, yedek parça, bakım, binek araç gideri ise is_passenger_car_related: true yap. \
-Şema: {\"doc_no\": string|null, \"document_date\": \"YYYY-MM-DD\"|null, \"counterparty_vkn\": string|null, \
+1) Metinde veya görselde 1 fiş varsa receipts dizisine 1 eleman, birden fazla fiş varsa (ör. masada 6 fiş) HER FİŞİ receipts dizisine ayrı eleman olarak koy! \
+2) Her fişin TOPLAM (veya NAKİT/KREDİ KARTI) satırındaki KDV DAHİL büyük tutarını total_payable yap; TOPKDV satırını ASLA total_payable yapma! \
+3) Her fişin TOPKDV satırındaki tutarı top_kdv olarak yaz. \
+4) FİŞ NO satırındaki numarayı doc_no yap (en alttaki MF veya 2C... yazarkasa cihaz sicil numarasını alma). \
+5) VD: veya VKN: yanındaki 10 veya 11 haneli numarayı counterparty_vkn yap (sokak/kapı numarasını alma). \
+6) Türkçe tutarlardaki nokta binlik ayırıcı, virgül ondalıktır (*7.415,00 -> 7415.00, *1.235,83 -> 1235.83). \
+7) Her kalem için fişte yazan KDV DAHİL tutarı gross_amount, KDV oranını ondalık vat_rate (örn. %20 -> 0.20, %10 -> 0.10, %1 -> 0.01) olarak yaz. \
+8) Akaryakıt, otopark, yedek parça, bakım, binek araç gideri ise is_passenger_car_related: true yap. \
+Şema: {\"receipts\": [{\"doc_no\": string|null, \"document_date\": \"YYYY-MM-DD\"|null, \"counterparty_vkn\": string|null, \
 \"counterparty_name\": string|null, \"currency\": \"TRY\", \"payment_method\": \"cash\"|\"open_account\"|\"company_card\"|\"bank\", \
 \"total_payable\": number|null, \"top_kdv\": number|null, \"lines\": [{\"description\": string, \"gross_amount\": number, \"vat_rate\": number, \
-\"is_passenger_car_related\": boolean}]}";
+\"is_passenger_car_related\": boolean}]}]}";
 
 /// Configuration for the built-in native Rust Ollama Vision/Text OCR worker.
 #[derive(Debug, Clone)]
@@ -121,14 +122,47 @@ pub struct ExtractedReceiptJson {
     pub lines: Vec<ExtractedLineJson>,
 }
 
-/// Strips optional Markdown code fences (`` ```json ... ``` ``) and parses [`ExtractedReceiptJson`].
-pub fn parse_ollama_json_payload(raw: &str) -> Result<ExtractedReceiptJson, String> {
+/// Wrapper envelope returned when a photo or document contains 1 or more receipts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtractedReceiptsEnvelope {
+    pub receipts: Vec<ExtractedReceiptJson>,
+}
+
+/// Strips optional Markdown code fences (`` ```json ... ``` ``) and parses one or more [`ExtractedReceiptJson`].
+pub fn parse_ollama_receipts_payload(raw: &str) -> Result<Vec<ExtractedReceiptJson>, String> {
     let trimmed = raw.trim();
     let cleaned = strip_markdown_fences(trimmed);
-    serde_json::from_str::<ExtractedReceiptJson>(cleaned).map_err(|e| {
-        let preview: String = cleaned.chars().take(300).collect();
-        format!("failed to parse Ollama receipt JSON: {e} (raw preview: {preview:?})")
-    })
+    if let Ok(env) = serde_json::from_str::<ExtractedReceiptsEnvelope>(cleaned) {
+        let non_empty: Vec<ExtractedReceiptJson> = env
+            .receipts
+            .into_iter()
+            .filter(|r| !r.lines.is_empty())
+            .collect();
+        if !non_empty.is_empty() {
+            return Ok(non_empty);
+        }
+    }
+    if let Ok(arr) = serde_json::from_str::<Vec<ExtractedReceiptJson>>(cleaned) {
+        let non_empty: Vec<ExtractedReceiptJson> =
+            arr.into_iter().filter(|r| !r.lines.is_empty()).collect();
+        if !non_empty.is_empty() {
+            return Ok(non_empty);
+        }
+    }
+    serde_json::from_str::<ExtractedReceiptJson>(cleaned)
+        .map(|single| vec![single])
+        .map_err(|e| {
+            let preview: String = cleaned.chars().take(300).collect();
+            format!("failed to parse Ollama receipt JSON: {e} (raw preview: {preview:?})")
+        })
+}
+
+/// Strips optional Markdown code fences (`` ```json ... ``` ``) and parses a single [`ExtractedReceiptJson`].
+pub fn parse_ollama_json_payload(raw: &str) -> Result<ExtractedReceiptJson, String> {
+    parse_ollama_receipts_payload(raw)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| "Ollama receipt JSON contained no receipts".to_string())
 }
 
 fn strip_markdown_fences(input: &str) -> &str {
@@ -335,73 +369,14 @@ fn decode_text_fallback(bytes: &[u8]) -> String {
     filtered
 }
 
-/// Calls a local or LAN Ollama server (`/api/chat`) to extract structured Turkish receipt data.
-///
-/// Uses `cfg.vision_model` with base64-encoded image attachments for `.jpg`/`.jpeg`/`.png`/`.webp`,
-/// and `cfg.text_model` with UTF-8/CP1254 text decoding for `.txt`/`.pdf` documents.
-pub async fn call_ollama_extract(
+async fn send_ollama_chat(
     client: &reqwest::Client,
-    cfg: &OllamaOcrConfig,
-    file_bytes: &[u8],
-    filename: &str,
-    company_nace: &str,
-) -> Result<ExtractedReceiptJson, String> {
-    let endpoint = format!("{}/api/chat", cfg.base_url.trim_end_matches('/'));
-    let ext = file_extension_lower(filename);
-    let is_image = matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp");
-
-    let request_body = if is_image {
-        let encoded_image = BASE64_STANDARD.encode(file_bytes);
-        let user_prompt = format!(
-            "Dosya adı: {filename}\nŞirket NACE kodu: {company_nace}\n\
-             Görseldeki Türkçe ÖKC fişi veya faturanın tarih, fiş/fatura no, satıcı VKN, \
-             satıcı unvanı, ödeme şekli, genel toplam ve kalem detaylarını (KDV hariç net tutar, \
-             KDV oranı, KDV tutarı, binek araç gideri mi) JSON olarak çıkar."
-        );
-        json!({
-            "model": cfg.vision_model,
-            "stream": false,
-            "think": false,
-            "keep_alive": "30m",
-            "format": "json",
-            "options": {
-                "temperature": 0,
-                "num_ctx": 4096,
-                "num_predict": 1024
-            },
-            "messages": [
-                { "role": "system", "content": TURKISH_ACCOUNTING_SYSTEM_PROMPT },
-                { "role": "user", "content": user_prompt, "images": [encoded_image] }
-            ]
-        })
-    } else {
-        let text_content = decode_text_fallback(file_bytes);
-        let user_prompt = format!(
-            "Dosya adı: {filename}\nŞirket NACE kodu: {company_nace}\n\
-             Aşağıdaki Türkçe belge metninden fiş/fatura bilgilerini ve kalemlerini JSON olarak çıkar:\n\n\
-             {text_content}"
-        );
-        json!({
-            "model": cfg.text_model,
-            "stream": false,
-            "think": false,
-            "keep_alive": "30m",
-            "format": "json",
-            "options": {
-                "temperature": 0,
-                "num_ctx": 4096,
-                "num_predict": 1024
-            },
-            "messages": [
-                { "role": "system", "content": TURKISH_ACCOUNTING_SYSTEM_PROMPT },
-                { "role": "user", "content": user_prompt }
-            ]
-        })
-    };
-
+    endpoint: &str,
+    request_body: &serde_json::Value,
+) -> Result<String, String> {
     let response = client
-        .post(&endpoint)
-        .json(&request_body)
+        .post(endpoint)
+        .json(request_body)
         .send()
         .await
         .map_err(|e| format!("Ollama HTTP request to {endpoint} failed: {e}"))?;
@@ -417,13 +392,142 @@ pub async fn call_ollama_extract(
         .await
         .map_err(|e| format!("failed to decode Ollama response JSON: {e}"))?;
 
-    let content = body
-        .get("message")
+    body.get("message")
         .and_then(|m| m.get("content"))
         .and_then(|c| c.as_str())
-        .ok_or_else(|| "Ollama response missing message.content string".to_string())?;
+        .map(ToString::to_string)
+        .ok_or_else(|| "Ollama response missing message.content string".to_string())
+}
 
-    parse_ollama_json_payload(content)
+/// Calls a local or LAN Ollama server (`/api/chat`) to extract 1 or more structured Turkish receipts.
+///
+/// When `cfg.vision_model` is a dedicated pure-OCR model (e.g. `glm-ocr`, `deepseek-ocr`),
+/// runs a 2-stage pipeline: Stage 1 dedicated OCR (`Text Recognition:`) -> Stage 2 structured JSON
+/// via `cfg.text_model` (e.g. `qwen2.5-coder:3b`), supporting multiple receipts in a single photo.
+pub async fn call_ollama_extract_many(
+    client: &reqwest::Client,
+    cfg: &OllamaOcrConfig,
+    file_bytes: &[u8],
+    filename: &str,
+    company_nace: &str,
+) -> Result<Vec<ExtractedReceiptJson>, String> {
+    let endpoint = format!("{}/api/chat", cfg.base_url.trim_end_matches('/'));
+    let ext = file_extension_lower(filename);
+    let is_image = matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp");
+    let is_dedicated_ocr = cfg.vision_model.to_ascii_lowercase().contains("ocr");
+
+    let content = if is_image && is_dedicated_ocr {
+        // Stage 1: Dedicated pure-OCR model (e.g. glm-ocr, 1.8 GB VRAM) reads every character cleanly.
+        let encoded_image = BASE64_STANDARD.encode(file_bytes);
+        let ocr_body = json!({
+            "model": cfg.vision_model,
+            "stream": false,
+            "keep_alive": "30m",
+            "options": {
+                "temperature": 0,
+                "num_ctx": 4096,
+                "num_predict": 2048
+            },
+            "messages": [
+                { "role": "user", "content": "Text Recognition:", "images": [encoded_image] }
+            ]
+        });
+        let raw_ocr_text = send_ollama_chat(client, &endpoint, &ocr_body).await?;
+        tracing::info!(
+            filename = %filename,
+            vision_model = %cfg.vision_model,
+            chars = raw_ocr_text.len(),
+            "stage-1 dedicated OCR completed"
+        );
+
+        // Stage 2: Fast text-only model parses raw OCR text into 1..N structured Turkish receipts.
+        let user_prompt = format!(
+            "Dosya adı: {filename}\nŞirket NACE kodu: {company_nace}\n\
+             Aşağıdaki OCR metnindeki TÜM fişleri ayrı ayrı receipts dizisine JSON olarak çıkar:\n\n\
+             {raw_ocr_text}"
+        );
+        let struct_body = json!({
+            "model": cfg.text_model,
+            "stream": false,
+            "think": false,
+            "keep_alive": "30m",
+            "format": "json",
+            "options": {
+                "temperature": 0,
+                "num_ctx": 4096,
+                "num_predict": 2048
+            },
+            "messages": [
+                { "role": "system", "content": TURKISH_ACCOUNTING_SYSTEM_PROMPT },
+                { "role": "user", "content": user_prompt }
+            ]
+        });
+        send_ollama_chat(client, &endpoint, &struct_body).await?
+    } else if is_image {
+        let encoded_image = BASE64_STANDARD.encode(file_bytes);
+        let user_prompt = format!(
+            "Dosya adı: {filename}\nŞirket NACE kodu: {company_nace}\n\
+             Görseldeki tüm Türkçe ÖKC fişlerini veya faturaları receipts dizisine JSON olarak çıkar."
+        );
+        let request_body = json!({
+            "model": cfg.vision_model,
+            "stream": false,
+            "think": false,
+            "keep_alive": "30m",
+            "format": "json",
+            "options": {
+                "temperature": 0,
+                "num_ctx": 4096,
+                "num_predict": 2048
+            },
+            "messages": [
+                { "role": "system", "content": TURKISH_ACCOUNTING_SYSTEM_PROMPT },
+                { "role": "user", "content": user_prompt, "images": [encoded_image] }
+            ]
+        });
+        send_ollama_chat(client, &endpoint, &request_body).await?
+    } else {
+        let text_content = decode_text_fallback(file_bytes);
+        let user_prompt = format!(
+            "Dosya adı: {filename}\nŞirket NACE kodu: {company_nace}\n\
+             Aşağıdaki Türkçe belge metnindeki tüm fiş/fatura bilgilerini receipts dizisine JSON olarak çıkar:\n\n\
+             {text_content}"
+        );
+        let request_body = json!({
+            "model": cfg.text_model,
+            "stream": false,
+            "think": false,
+            "keep_alive": "30m",
+            "format": "json",
+            "options": {
+                "temperature": 0,
+                "num_ctx": 4096,
+                "num_predict": 2048
+            },
+            "messages": [
+                { "role": "system", "content": TURKISH_ACCOUNTING_SYSTEM_PROMPT },
+                { "role": "user", "content": user_prompt }
+            ]
+        });
+        send_ollama_chat(client, &endpoint, &request_body).await?
+    };
+
+    parse_ollama_receipts_payload(&content)
+}
+
+/// Calls Ollama to extract a single structured Turkish receipt (legacy convenience wrapper).
+pub async fn call_ollama_extract(
+    client: &reqwest::Client,
+    cfg: &OllamaOcrConfig,
+    file_bytes: &[u8],
+    filename: &str,
+    company_nace: &str,
+) -> Result<ExtractedReceiptJson, String> {
+    call_ollama_extract_many(client, cfg, file_bytes, filename, company_nace)
+        .await?
+        .into_iter()
+        .next()
+        .ok_or_else(|| "Ollama extraction returned zero receipts".to_string())
 }
 
 /// Spawns the built-in background Tokio loop that leases `ocr_extract` jobs and processes them
@@ -474,37 +578,44 @@ pub fn spawn_ollama_worker(state: AppState, cfg: OllamaOcrConfig) -> tokio::task
                 .and_then(|v| v.as_str())
                 .unwrap_or("receipt.jpg");
 
-            match call_ollama_extract(&client, &cfg, &file_bytes, filename, &job.company_nace).await
+            match call_ollama_extract_many(&client, &cfg, &file_bytes, filename, &job.company_nace)
+                .await
             {
-                Ok(extracted) => match serde_json::to_value(&extracted) {
-                    Ok(result_value) => {
-                        let confidence = Decimal::new(85, 2);
-                        if let Err(err) = state.complete_job_and_generate_voucher(
-                            job.job_id,
-                            &job.lease_token,
-                            confidence,
-                            result_value,
-                        ) {
+                Ok(receipts) => {
+                    let receipt_count = receipts.len();
+                    let total_lines: usize = receipts.iter().map(|r| r.lines.len()).sum();
+                    let envelope = ExtractedReceiptsEnvelope { receipts };
+                    match serde_json::to_value(&envelope) {
+                        Ok(result_value) => {
+                            let confidence = Decimal::new(90, 2);
+                            if let Err(err) = state.complete_job_and_generate_voucher(
+                                job.job_id,
+                                &job.lease_token,
+                                confidence,
+                                result_value,
+                            ) {
+                                tracing::warn!(
+                                    job_id = %job.job_id,
+                                    "ollama worker failed to complete job and generate voucher: {err}"
+                                );
+                            } else {
+                                tracing::info!(
+                                    job_id = %job.job_id,
+                                    filename = %filename,
+                                    receipts = receipt_count,
+                                    lines = total_lines,
+                                    "ollama worker completed OCR extraction and generated draft voucher(s)"
+                                );
+                            }
+                        }
+                        Err(err) => {
                             tracing::warn!(
                                 job_id = %job.job_id,
-                                "ollama worker failed to complete job and generate voucher: {err}"
-                            );
-                        } else {
-                            tracing::info!(
-                                job_id = %job.job_id,
-                                filename = %filename,
-                                lines = extracted.lines.len(),
-                                "ollama worker completed OCR extraction and generated draft voucher"
+                                "ollama worker failed to serialize extracted receipts: {err}"
                             );
                         }
                     }
-                    Err(err) => {
-                        tracing::warn!(
-                            job_id = %job.job_id,
-                            "ollama worker failed to serialize extracted receipt: {err}"
-                        );
-                    }
-                },
+                }
                 Err(err) => {
                     tracing::warn!(
                         job_id = %job.job_id,
