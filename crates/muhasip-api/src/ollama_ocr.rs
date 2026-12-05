@@ -607,8 +607,11 @@ pub async fn call_ollama_extract_many(
 
     if is_image && is_dedicated_ocr {
         let crops = prepare_receipt_crops(client, &endpoint, cfg, file_bytes, filename).await;
-        let mut all_receipts = Vec::new();
+        let total_crops = crops.len();
 
+        // Phase 1: Run dedicated OCR (glm-ocr) on ALL crops back-to-back so the model stays
+        // hot in VRAM with zero model swapping between crops (~3s per crop).
+        let mut raw_texts: Vec<(usize, String)> = Vec::with_capacity(total_crops);
         for (idx, crop_bytes) in crops.iter().enumerate() {
             let encoded_image = BASE64_STANDARD.encode(crop_bytes);
             let ocr_body = json!({
@@ -624,33 +627,37 @@ pub async fn call_ollama_extract_many(
                     { "role": "user", "content": "Text Recognition:", "images": [encoded_image] }
                 ]
             });
-            let raw_ocr_text = match send_ollama_chat(client, &endpoint, &ocr_body).await {
-                Ok(txt) if !txt.trim().is_empty() => txt,
-                Ok(_) => continue,
+            match send_ollama_chat(client, &endpoint, &ocr_body).await {
+                Ok(txt) if !txt.trim().is_empty() => {
+                    tracing::info!(
+                        filename = %filename,
+                        crop = idx + 1,
+                        total_crops = total_crops,
+                        vision_model = %cfg.vision_model,
+                        chars = txt.len(),
+                        "stage-1 dedicated OCR completed"
+                    );
+                    raw_texts.push((idx + 1, txt));
+                }
+                Ok(_) => {}
                 Err(err) => {
                     tracing::warn!(
                         filename = %filename,
                         crop = idx + 1,
                         "stage-1 dedicated OCR failed on crop: {err}"
                     );
-                    continue;
                 }
-            };
-            tracing::info!(
-                filename = %filename,
-                crop = idx + 1,
-                total_crops = crops.len(),
-                vision_model = %cfg.vision_model,
-                chars = raw_ocr_text.len(),
-                "stage-1 dedicated OCR completed"
-            );
+            }
+        }
 
+        // Phase 2: Run fast text-only JSON structuring (qwen2.5-coder:3b) on ALL OCR texts
+        // back-to-back so it loads once and parses all receipts in ~0.5s each.
+        let mut all_receipts = Vec::new();
+        for (crop_no, raw_ocr_text) in raw_texts {
             let user_prompt = format!(
-                "Dosya adı: {filename} (Bölüm {}/{})\nŞirket NACE kodu: {company_nace}\n\
+                "Dosya adı: {filename} (Bölüm {crop_no}/{total_crops})\nŞirket NACE kodu: {company_nace}\n\
                  Aşağıdaki OCR metnindeki TÜM fişleri ayrı ayrı receipts dizisine JSON olarak çıkar:\n\n\
-                 {raw_ocr_text}",
-                idx + 1,
-                crops.len()
+                 {raw_ocr_text}"
             );
             let struct_body = json!({
                 "model": cfg.text_model,
@@ -673,13 +680,13 @@ pub async fn call_ollama_extract_many(
                     Ok(mut parsed) => all_receipts.append(&mut parsed),
                     Err(err) => tracing::warn!(
                         filename = %filename,
-                        crop = idx + 1,
+                        crop = crop_no,
                         "stage-2 JSON parse failed on crop: {err}"
                     ),
                 },
                 Err(err) => tracing::warn!(
                     filename = %filename,
-                    crop = idx + 1,
+                    crop = crop_no,
                     "stage-2 structuring failed on crop: {err}"
                 ),
             }
