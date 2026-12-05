@@ -1,8 +1,11 @@
+use std::io::Cursor;
 use std::time::Duration;
 
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine as _;
 use chrono::{NaiveDate, Utc};
+use image::imageops::FilterType;
+use image::{DynamicImage, ImageFormat};
 use muhasip_domain::{
     DocumentDirection, DocumentType, InvoiceLifecycleStatus, NormalizedDocument, NormalizedLine,
     PaymentMethod,
@@ -42,6 +45,7 @@ pub struct OllamaOcrConfig {
     pub base_url: String,
     pub vision_model: String,
     pub text_model: String,
+    pub detect_model: Option<String>,
     pub poll_interval_ms: u64,
 }
 
@@ -68,6 +72,11 @@ impl OllamaOcrConfig {
             .filter(|v| !v.is_empty())
             .unwrap_or_else(|| DEFAULT_TEXT_MODEL.to_string());
 
+        let detect_model = std::env::var("OLLAMA_DETECT_MODEL")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+
         let poll_interval_ms = std::env::var("OLLAMA_POLL_INTERVAL_MS")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
@@ -78,6 +87,7 @@ impl OllamaOcrConfig {
             base_url,
             vision_model,
             text_model,
+            detect_model,
             poll_interval_ms,
         })
     }
@@ -399,11 +409,190 @@ async fn send_ollama_chat(
         .ok_or_else(|| "Ollama response missing message.content string".to_string())
 }
 
+#[derive(Debug, Deserialize)]
+struct DetectedBoxItem {
+    box_2d: [f64; 4],
+}
+
+#[derive(Debug, Deserialize)]
+struct DetectedBoxesEnvelope {
+    receipts: Vec<DetectedBoxItem>,
+}
+
+fn encode_jpeg_bytes(img: &DynamicImage) -> Result<Vec<u8>, String> {
+    let mut buf = Cursor::new(Vec::new());
+    img.write_to(&mut buf, ImageFormat::Jpeg)
+        .map_err(|e| format!("JPEG encode failed: {e}"))?;
+    Ok(buf.into_inner())
+}
+
+fn resize_max_dim(img: &DynamicImage, max_dim: u32) -> DynamicImage {
+    let (w, h) = (img.width(), img.height());
+    let largest = w.max(h);
+    if largest <= max_dim {
+        return img.clone();
+    }
+    let scale = max_dim as f64 / largest as f64;
+    let nw = ((w as f64 * scale).round() as u32).max(1);
+    let nh = ((h as f64 * scale).round() as u32).max(1);
+    img.resize(nw, nh, FilterType::Triangle)
+}
+
+/// Detects individual receipt crops for wide multi-receipt photos using `cfg.detect_model`
+/// (e.g. `qwen2.5vl:7b` with `keep_alive: 0` so VRAM is immediately freed for `glm-ocr`).
+/// For portrait / single-receipt photos, returns the single resized image directly (~0ms overhead).
+async fn prepare_receipt_crops(
+    client: &reqwest::Client,
+    endpoint: &str,
+    cfg: &OllamaOcrConfig,
+    file_bytes: &[u8],
+    filename: &str,
+) -> Vec<Vec<u8>> {
+    let Ok(orig) = image::load_from_memory(file_bytes) else {
+        return vec![file_bytes.to_vec()];
+    };
+    let (w, h) = (orig.width(), orig.height());
+    let is_wide_multi = w > (h * 115 / 100);
+
+    let Some(detect_model) = cfg.detect_model.as_deref() else {
+        let resized = resize_max_dim(&orig, 1400);
+        return vec![encode_jpeg_bytes(&resized).unwrap_or_else(|_| file_bytes.to_vec())];
+    };
+
+    if !is_wide_multi {
+        let resized = resize_max_dim(&orig, 1400);
+        return vec![encode_jpeg_bytes(&resized).unwrap_or_else(|_| file_bytes.to_vec())];
+    }
+
+    // Wide/landscape photo: ask detect_model on a 768px thumbnail for receipt bounding boxes.
+    let thumb = resize_max_dim(&orig, 768);
+    let (tw, th) = (thumb.width() as f64, thumb.height() as f64);
+    let Ok(thumb_bytes) = encode_jpeg_bytes(&thumb) else {
+        return vec![file_bytes.to_vec()];
+    };
+    let detect_body = json!({
+        "model": detect_model,
+        "stream": false,
+        "keep_alive": 0,
+        "format": "json",
+        "options": {
+            "temperature": 0,
+            "num_ctx": 4096,
+            "num_predict": 1024
+        },
+        "messages": [
+            {
+                "role": "user",
+                "content": format!(
+                    "Locate every paper receipt or invoice in this {tw}x{th} image. \
+                     Return JSON only: {{\"receipts\": [{{\"box_2d\": [x1, y1, x2, y2]}}]}} \
+                     using pixel coordinates (x1=left, y1=top, x2=right, y2=bottom), ordered left to right."
+                ),
+                "images": [BASE64_STANDARD.encode(&thumb_bytes)]
+            }
+        ]
+    });
+
+    let boxes = match send_ollama_chat(client, endpoint, &detect_body).await {
+        Ok(raw) => {
+            let cleaned = strip_markdown_fences(&raw);
+            serde_json::from_str::<DetectedBoxesEnvelope>(cleaned)
+                .map(|env| env.receipts)
+                .unwrap_or_default()
+        }
+        Err(err) => {
+            tracing::warn!(
+                filename = %filename,
+                detect_model = %detect_model,
+                "multi-receipt detection failed; falling back to full image: {err}"
+            );
+            Vec::new()
+        }
+    };
+
+    if boxes.is_empty() {
+        let resized = resize_max_dim(&orig, 1400);
+        return vec![encode_jpeg_bytes(&resized).unwrap_or_else(|_| file_bytes.to_vec())];
+    }
+
+    tracing::info!(
+        filename = %filename,
+        detect_model = %detect_model,
+        detected_crops = boxes.len(),
+        "multi-receipt bounding boxes detected"
+    );
+
+    let mut crops = Vec::new();
+    for item in boxes {
+        let [bx1, by1, bx2, by2] = item.box_2d;
+        // Support both pixel coordinates on the thumbnail AND 0..1000 normalized coordinates.
+        let (norm_x1, norm_y1, norm_x2, norm_y2) = if bx2 <= tw + 20.0 && by2 <= th + 20.0 {
+            (bx1 / tw, by1 / th, bx2 / tw, by2 / th)
+        } else {
+            (bx1 / 1000.0, by1 / 1000.0, bx2 / 1000.0, by2 / 1000.0)
+        };
+        let pad = 0.025;
+        let px1 = ((norm_x1 - pad).clamp(0.0, 1.0) * w as f64).round() as u32;
+        let py1 = ((norm_y1 - pad).clamp(0.0, 1.0) * h as f64).round() as u32;
+        let px2 = ((norm_x2 + pad).clamp(0.0, 1.0) * w as f64).round() as u32;
+        let py2 = ((norm_y2 + pad).clamp(0.0, 1.0) * h as f64).round() as u32;
+        let cw = px2.saturating_sub(px1);
+        let ch = py2.saturating_sub(py1);
+        if cw < 80 || ch < 80 {
+            continue;
+        }
+        let cropped = orig.crop_imm(px1, py1, cw, ch);
+        let resized = resize_max_dim(&cropped, 1400);
+        if let Ok(bytes) = encode_jpeg_bytes(&resized) {
+            crops.push(bytes);
+        }
+    }
+
+    if crops.is_empty() {
+        let resized = resize_max_dim(&orig, 1400);
+        vec![encode_jpeg_bytes(&resized).unwrap_or_else(|_| file_bytes.to_vec())]
+    } else {
+        crops
+    }
+}
+
+fn deduplicate_receipts(receipts: Vec<ExtractedReceiptJson>) -> Vec<ExtractedReceiptJson> {
+    let mut seen = std::collections::HashSet::<String>::new();
+    let mut unique = Vec::new();
+    for r in receipts {
+        let doc = r
+            .doc_no
+            .as_deref()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        let total = r
+            .total_payable
+            .map(|d| d.round_dp(2).to_string())
+            .unwrap_or_default();
+        let vendor = r
+            .counterparty_name
+            .as_deref()
+            .unwrap_or("")
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .take(12)
+            .collect::<String>()
+            .to_ascii_lowercase();
+        let key = format!("{doc}|{total}|{vendor}");
+        if seen.insert(key) {
+            unique.push(r);
+        }
+    }
+    unique
+}
+
 /// Calls a local or LAN Ollama server (`/api/chat`) to extract 1 or more structured Turkish receipts.
 ///
 /// When `cfg.vision_model` is a dedicated pure-OCR model (e.g. `glm-ocr`, `deepseek-ocr`),
-/// runs a 2-stage pipeline: Stage 1 dedicated OCR (`Text Recognition:`) -> Stage 2 structured JSON
-/// via `cfg.text_model` (e.g. `qwen2.5-coder:3b`), supporting multiple receipts in a single photo.
+/// runs a 2-stage pipeline (with optional `cfg.detect_model` bounding-box cropping for wide
+/// multi-receipt desk photos): Stage 1 dedicated OCR (`Text Recognition:`) -> Stage 2 structured
+/// JSON via `cfg.text_model` (e.g. `qwen2.5-coder:3b`), supporting multiple receipts in one photo.
 pub async fn call_ollama_extract_many(
     client: &reqwest::Client,
     cfg: &OllamaOcrConfig,
@@ -416,54 +605,94 @@ pub async fn call_ollama_extract_many(
     let is_image = matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp");
     let is_dedicated_ocr = cfg.vision_model.to_ascii_lowercase().contains("ocr");
 
-    let content = if is_image && is_dedicated_ocr {
-        // Stage 1: Dedicated pure-OCR model (e.g. glm-ocr, 1.8 GB VRAM) reads every character cleanly.
-        let encoded_image = BASE64_STANDARD.encode(file_bytes);
-        let ocr_body = json!({
-            "model": cfg.vision_model,
-            "stream": false,
-            "keep_alive": "30m",
-            "options": {
-                "temperature": 0,
-                "num_ctx": 4096,
-                "num_predict": 2048
-            },
-            "messages": [
-                { "role": "user", "content": "Text Recognition:", "images": [encoded_image] }
-            ]
-        });
-        let raw_ocr_text = send_ollama_chat(client, &endpoint, &ocr_body).await?;
-        tracing::info!(
-            filename = %filename,
-            vision_model = %cfg.vision_model,
-            chars = raw_ocr_text.len(),
-            "stage-1 dedicated OCR completed"
-        );
+    if is_image && is_dedicated_ocr {
+        let crops = prepare_receipt_crops(client, &endpoint, cfg, file_bytes, filename).await;
+        let mut all_receipts = Vec::new();
 
-        // Stage 2: Fast text-only model parses raw OCR text into 1..N structured Turkish receipts.
-        let user_prompt = format!(
-            "Dosya adı: {filename}\nŞirket NACE kodu: {company_nace}\n\
-             Aşağıdaki OCR metnindeki TÜM fişleri ayrı ayrı receipts dizisine JSON olarak çıkar:\n\n\
-             {raw_ocr_text}"
-        );
-        let struct_body = json!({
-            "model": cfg.text_model,
-            "stream": false,
-            "think": false,
-            "keep_alive": "30m",
-            "format": "json",
-            "options": {
-                "temperature": 0,
-                "num_ctx": 4096,
-                "num_predict": 2048
-            },
-            "messages": [
-                { "role": "system", "content": TURKISH_ACCOUNTING_SYSTEM_PROMPT },
-                { "role": "user", "content": user_prompt }
-            ]
-        });
-        send_ollama_chat(client, &endpoint, &struct_body).await?
-    } else if is_image {
+        for (idx, crop_bytes) in crops.iter().enumerate() {
+            let encoded_image = BASE64_STANDARD.encode(crop_bytes);
+            let ocr_body = json!({
+                "model": cfg.vision_model,
+                "stream": false,
+                "keep_alive": "30m",
+                "options": {
+                    "temperature": 0,
+                    "num_ctx": 4096,
+                    "num_predict": 2048
+                },
+                "messages": [
+                    { "role": "user", "content": "Text Recognition:", "images": [encoded_image] }
+                ]
+            });
+            let raw_ocr_text = match send_ollama_chat(client, &endpoint, &ocr_body).await {
+                Ok(txt) if !txt.trim().is_empty() => txt,
+                Ok(_) => continue,
+                Err(err) => {
+                    tracing::warn!(
+                        filename = %filename,
+                        crop = idx + 1,
+                        "stage-1 dedicated OCR failed on crop: {err}"
+                    );
+                    continue;
+                }
+            };
+            tracing::info!(
+                filename = %filename,
+                crop = idx + 1,
+                total_crops = crops.len(),
+                vision_model = %cfg.vision_model,
+                chars = raw_ocr_text.len(),
+                "stage-1 dedicated OCR completed"
+            );
+
+            let user_prompt = format!(
+                "Dosya adı: {filename} (Bölüm {}/{})\nŞirket NACE kodu: {company_nace}\n\
+                 Aşağıdaki OCR metnindeki TÜM fişleri ayrı ayrı receipts dizisine JSON olarak çıkar:\n\n\
+                 {raw_ocr_text}",
+                idx + 1,
+                crops.len()
+            );
+            let struct_body = json!({
+                "model": cfg.text_model,
+                "stream": false,
+                "think": false,
+                "keep_alive": "30m",
+                "format": "json",
+                "options": {
+                    "temperature": 0,
+                    "num_ctx": 4096,
+                    "num_predict": 2048
+                },
+                "messages": [
+                    { "role": "system", "content": TURKISH_ACCOUNTING_SYSTEM_PROMPT },
+                    { "role": "user", "content": user_prompt }
+                ]
+            });
+            match send_ollama_chat(client, &endpoint, &struct_body).await {
+                Ok(json_str) => match parse_ollama_receipts_payload(&json_str) {
+                    Ok(mut parsed) => all_receipts.append(&mut parsed),
+                    Err(err) => tracing::warn!(
+                        filename = %filename,
+                        crop = idx + 1,
+                        "stage-2 JSON parse failed on crop: {err}"
+                    ),
+                },
+                Err(err) => tracing::warn!(
+                    filename = %filename,
+                    crop = idx + 1,
+                    "stage-2 structuring failed on crop: {err}"
+                ),
+            }
+        }
+
+        let unique = deduplicate_receipts(all_receipts);
+        if unique.is_empty() {
+            return Err("OCR pipeline extracted zero valid receipts from image".to_string());
+        }
+        return Ok(unique);
+    }
+
+    let content = if is_image {
         let encoded_image = BASE64_STANDARD.encode(file_bytes);
         let user_prompt = format!(
             "Dosya adı: {filename}\nŞirket NACE kodu: {company_nace}\n\
