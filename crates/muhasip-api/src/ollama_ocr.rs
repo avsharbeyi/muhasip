@@ -25,15 +25,17 @@ const MAX_TEXT_CHARS: usize = 16_000;
 const TURKISH_ACCOUNTING_SYSTEM_PROMPT: &str = "\
 Sen Türkiye VUK ve Tek Düzen Hesap Planı (TDHP) konusunda uzman bir yazarkasa (ÖKC) fişi ve fatura ayrıştırıcısısın. \
 Yalnızca geçerli JSON döndür, markdown açıklama ekleme. \
-KURALLAR: \
-1) Metinde veya görselde 1 fiş varsa receipts dizisine 1 eleman, birden fazla fiş varsa (ör. masada 6 fiş) HER FİŞİ receipts dizisine ayrı eleman olarak koy! \
-2) Her fişin TOPLAM (veya NAKİT/KREDİ KARTI) satırındaki KDV DAHİL büyük tutarını total_payable yap; TOPKDV satırını ASLA total_payable yapma! \
-3) Her fişin TOPKDV satırındaki tutarı top_kdv olarak yaz. \
-4) FİŞ NO satırındaki numarayı doc_no yap (en alttaki MF veya 2C... yazarkasa cihaz sicil numarasını alma). \
-5) VD: veya VKN: yanındaki 10 veya 11 haneli numarayı counterparty_vkn yap (sokak/kapı numarasını alma). \
-6) Türkçe tutarlardaki nokta binlik ayırıcı, virgül ondalıktır (*7.415,00 -> 7415.00, *1.235,83 -> 1235.83). \
-7) Her kalem için fişte yazan KDV DAHİL tutarı gross_amount, KDV oranını ondalık vat_rate (örn. %20 -> 0.20, %10 -> 0.10, %1 -> 0.01) olarak yaz. \
-8) Akaryakıt, otopark, yedek parça, bakım, binek araç gideri ise is_passenger_car_related: true yap. \
+KESİN KURALLAR: \
+1) Verilen metin TEK BİR FİŞTİR (üstte ÖKC mali fiş, altta onun banka POS slibi 'SATIŞ / MÜŞTERİ NÜSHASI' olabilir). POS slibini ASLA ikinci bir fiş olarak ayırma! receipts dizisinde SADECE 1 eleman döndür. \
+2) counterparty_name = Fişin EN ÜSTÜNDEKİ satıcı firma/işletme ünvanıdır (ör. 'ÇELİK KARACA GIDA İNŞ. VE TİC. LTD. ŞTİ.', 'ESPRESSOLAB', 'MEŞHUR SARIYER BÖREKÇİSİ', 'ECE ECZANESİ', 'BİM BİRLEŞİK MAĞAZALAR A.Ş.'). ASLA kasiyer adını ('Kullanıcı: Deniz'), müşteri adını ('MÜŞTERİ:'), banka adını ('TEB/GARANTİ/AKBANK'), adres satırını, ürün adını veya 'MÜŞTERİ NÜSHASI' yazısını satıcı adı yapma! \
+3) total_payable = Fişteki TOPLAM (KDV DAHİL büyük tutar). TOPKDV satırını ASLA total_payable yapma! \
+4) top_kdv = Fişteki TOPKDV / TOPLAM KDV tutarı. \
+5) doc_no = FİŞ NO veya Fatura No (en alttaki MF/2C/FT/SD cihaz sicil numarasını veya POS BATCH/ONAY numarasını alma). \
+6) counterparty_vkn = VD: veya VKN: yanındaki 10 veya 11 haneli numara (sokak/kapı numarasını alma). \
+7) document_date = YYYY-MM-DD formatında fiş tarihi (örn. 20/11/2026 -> 2026-11-20, 13/11/26 -> 2026-11-13). \
+8) Türkçe tutarlardaki nokta binlik ayırıcı, virgül ondalıktır (*7.415,00 -> 7415.00, *602,00 -> 602.00, *54,73 -> 54.73). \
+9) Karışık KDV'li uzun market fişlerinde altta KDV özet tablosu (MATRAH / KDV TUTAR / KDV DAHİL) varsa her KDV oranı (%1, %10, %20) için tek bir özet satır çıkar; yoksa fişteki kalemlerin KDV DAHİL tutarını gross_amount ve KDV oranını vat_rate (0.01, 0.10, 0.20) olarak yaz. \
+10) Akaryakıt, otopark, yedek parça, oto bakım gideri ise is_passenger_car_related: true yap; yiyecek/içecek/eczane/market/baskı ise false yap. \
 Şema: {\"receipts\": [{\"doc_no\": string|null, \"document_date\": \"YYYY-MM-DD\"|null, \"counterparty_vkn\": string|null, \
 \"counterparty_name\": string|null, \"currency\": \"TRY\", \"payment_method\": \"cash\"|\"open_account\"|\"company_card\"|\"bank\", \
 \"total_payable\": number|null, \"top_kdv\": number|null, \"lines\": [{\"description\": string, \"gross_amount\": number, \"vat_rate\": number, \
@@ -614,10 +616,11 @@ pub async fn call_ollama_extract_many(
         let mut raw_texts: Vec<(usize, String)> = Vec::with_capacity(total_crops);
         for (idx, crop_bytes) in crops.iter().enumerate() {
             let encoded_image = BASE64_STANDARD.encode(crop_bytes);
+            let is_last_crop = idx + 1 == total_crops;
             let ocr_body = json!({
                 "model": cfg.vision_model,
                 "stream": false,
-                "keep_alive": "30m",
+                "keep_alive": if is_last_crop { json!(0) } else { json!("10m") },
                 "options": {
                     "temperature": 0,
                     "num_ctx": 4096,
@@ -650,13 +653,15 @@ pub async fn call_ollama_extract_many(
             }
         }
 
-        // Phase 2: Run fast text-only JSON structuring (qwen2.5-coder:3b) on ALL OCR texts
-        // back-to-back so it loads once and parses all receipts in ~0.5s each.
+        // Phase 2: Run Turkish-fluent text model (gemma4:e4b) on ALL OCR texts back-to-back.
+        // Each crop is 1 isolated receipt (with its optional POS bank slip attached below),
+        // so we ask for exactly 1 receipt per crop to prevent POS slip duplication.
         let mut all_receipts = Vec::new();
         for (crop_no, raw_ocr_text) in raw_texts {
             let user_prompt = format!(
-                "Dosya adı: {filename} (Bölüm {crop_no}/{total_crops})\nŞirket NACE kodu: {company_nace}\n\
-                 Aşağıdaki OCR metnindeki TÜM fişleri ayrı ayrı receipts dizisine JSON olarak çıkar:\n\n\
+                "Dosya adı: {filename} (Fiş {crop_no}/{total_crops})\nŞirket NACE kodu: {company_nace}\n\
+                 Aşağıdaki OCR metni TEK BİR FİŞE aittir (altında banka POS slibi varsa ikinci fiş yapma, aynı fişin ödeme bilgisidir). \
+                 Satıcı ünvanını metnin EN ÜSTÜNDEN al ve JSON olarak çıkar:\n\n\
                  {raw_ocr_text}"
             );
             let struct_body = json!({
