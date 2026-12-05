@@ -85,6 +85,7 @@ export default function VoucherReviewPanel({
   const [pendingOcrTargetCount, setPendingOcrTargetCount] = useState<
     number | null
   >(null);
+  const [uploadProgress, setUploadProgress] = useState<string | null>(null);
 
   useEffect(() => {
     if (pendingOcrTargetCount === null) return;
@@ -92,11 +93,12 @@ export default function VoucherReviewPanel({
       setPendingOcrTargetCount(null);
       return;
     }
+    const maxAttempts = Math.max(40, (pendingOcrTargetCount - vouchers.length) * 15);
     let attempts = 0;
     const timer = window.setInterval(() => {
       attempts += 1;
       void onDataChanged();
-      if (attempts >= 25) {
+      if (attempts >= maxAttempts) {
         window.clearInterval(timer);
         setPendingOcrTargetCount(null);
       }
@@ -142,37 +144,81 @@ export default function VoucherReviewPanel({
 
   async function handleFileUpload(files: FileList | null) {
     if (!files || files.length === 0) return;
+    const selectedFiles = Array.from(files);
     setError(null);
     setPreFlightIssues([]);
     setExportNotice(null);
     setUploadResult(null);
     setBusyAction("upload");
 
+    const aggregated: UploadDocumentResponse = {
+      documents_created: 0,
+      vouchers_created: 0,
+      single_entry_created: 0,
+      pending_cash_settlement: 0,
+      jobs_queued: 0,
+      warnings: [],
+    };
+    const errors: string[] = [];
+
     try {
-      const file = files[0];
-      const buffer = await file.arrayBuffer();
-      const res = await uploadDocument(
-        token,
-        company.id,
-        file.name,
-        buffer,
-        isSerbestMeslek && paymentDate ? paymentDate : undefined
-      );
-      setUploadResult(res);
-      if (res.jobs_queued > 0) {
-        setPendingOcrTargetCount((prev) =>
-          Math.max(prev ?? vouchers.length, vouchers.length) + res.jobs_queued
+      for (let i = 0; i < selectedFiles.length; i += 1) {
+        const file = selectedFiles[i];
+        setUploadProgress(
+          selectedFiles.length > 1
+            ? `Yükleniyor (${i + 1}/${selectedFiles.length})...`
+            : "Yükleniyor..."
+        );
+        try {
+          const buffer = await file.arrayBuffer();
+          const res = await uploadDocument(
+            token,
+            company.id,
+            file.name,
+            buffer,
+            isSerbestMeslek && paymentDate ? paymentDate : undefined
+          );
+          aggregated.documents_created += res.documents_created;
+          aggregated.vouchers_created += res.vouchers_created;
+          aggregated.single_entry_created += res.single_entry_created;
+          aggregated.pending_cash_settlement += res.pending_cash_settlement;
+          aggregated.jobs_queued += res.jobs_queued;
+          if (res.warnings?.length) {
+            aggregated.warnings.push(...res.warnings);
+          }
+        } catch (err) {
+          errors.push(
+            `${file.name}: ${
+              err instanceof ApiClientError
+                ? err.message
+                : "Evrak yüklenirken hata oluştu."
+            }`
+          );
+        }
+      }
+
+      if (
+        aggregated.documents_created > 0 ||
+        aggregated.vouchers_created > 0 ||
+        aggregated.jobs_queued > 0 ||
+        aggregated.warnings.length > 0
+      ) {
+        setUploadResult(aggregated);
+      }
+      if (aggregated.jobs_queued > 0) {
+        setPendingOcrTargetCount(
+          (prev) =>
+            Math.max(prev ?? vouchers.length, vouchers.length) +
+            aggregated.jobs_queued
         );
       }
+      if (errors.length > 0) {
+        setError(errors.join(" | "));
+      }
       await onDataChanged();
-    } catch (err) {
-      setError(
-        err instanceof ApiClientError
-          ? err.message
-          : "Evrak yüklenirken hata oluştu."
-      );
     } finally {
       setBusyAction(null);
+      setUploadProgress(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   }
@@ -547,7 +593,8 @@ export default function VoucherReviewPanel({
             <input
               ref={fileInputRef}
               type="file"
-              accept=".xml,.zip,.pdf,.jpg,.jpeg,.png"
+              multiple
+              accept="image/*,.xml,.zip,.pdf,.jpg,.jpeg,.png,.webp"
               onChange={(e) => handleFileUpload(e.target.files)}
               className="hidden"
             />
@@ -558,7 +605,9 @@ export default function VoucherReviewPanel({
               className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50 px-4 py-2 text-xs font-semibold text-[#0F1E36] transition-colors"
             >
               <FileUp className="h-4 w-4 text-slate-600" />
-              {busyAction === "upload" ? "Yükleniyor..." : "Dosya Seç"}
+              {busyAction === "upload"
+                ? (uploadProgress ?? "Yükleniyor...")
+                : "Dosya Seç (Çoklu)"}
             </button>
 
             <button
