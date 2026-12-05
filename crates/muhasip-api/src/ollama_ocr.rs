@@ -297,9 +297,11 @@ pub async fn call_ollama_extract(
             "model": cfg.vision_model,
             "stream": false,
             "think": false,
+            "keep_alive": "30m",
             "format": "json",
             "options": {
                 "temperature": 0,
+                "num_ctx": 4096,
                 "num_predict": 1024
             },
             "messages": [
@@ -318,9 +320,11 @@ pub async fn call_ollama_extract(
             "model": cfg.text_model,
             "stream": false,
             "think": false,
+            "keep_alive": "30m",
             "format": "json",
             "options": {
                 "temperature": 0,
+                "num_ctx": 4096,
                 "num_predict": 1024
             },
             "messages": [
