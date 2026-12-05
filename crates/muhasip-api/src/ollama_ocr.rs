@@ -783,7 +783,7 @@ pub fn spawn_ollama_worker(state: AppState, cfg: OllamaOcrConfig) -> tokio::task
 
     tokio::spawn(async move {
         loop {
-            let Some(job) = state.lease_next_job("ollama-local", 300) else {
+            let Some(job) = state.lease_next_job("ollama-local", 900) else {
                 tokio::time::sleep(poll_interval).await;
                 continue;
             };
